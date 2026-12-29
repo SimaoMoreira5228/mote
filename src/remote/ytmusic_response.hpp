@@ -1,0 +1,24 @@
+#pragma once
+
+#include "core/outcome.hpp"
+#include "remote/http_client.hpp"
+#include "remote/ytmusic.hpp"
+
+#include <string>
+#include <vector>
+
+namespace mote {
+
+Outcome<std::vector<RemoteTrack>>
+parseSearchTracksResponse(const HttpResponse& response, int limit);
+Outcome<RemotePage> parseTracksPage(const HttpResponse& response, int limit);
+Outcome<RemotePlaylistPage> parsePlaylistsResponse(const HttpResponse& response);
+Outcome<RemoteAccount> parseAccountResponse(const HttpResponse& response);
+Outcome<std::string> parseVisitorDataResponse(const HttpResponse& response);
+Outcome<RemoteAudioStream>
+parsePlayerAudioResponse(const HttpResponse& response, int64_t fallbackDurationMs);
+Outcome<std::string> parseCreatedPlaylistId(const HttpResponse& response);
+Outcome<std::string> parsePlaybackTrackingUrl(const HttpResponse& response);
+Outcome<std::string> generateClientPlaybackNonce();
+
+}
