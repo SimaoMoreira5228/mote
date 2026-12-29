@@ -14,7 +14,7 @@ namespace mote {
 
 class Database {
   public:
-    Database() = default;
+    Database();
     ~Database();
 
     Database(const Database&) = delete;
@@ -39,6 +39,7 @@ class Database {
 
     std::intptr_t connection = 0;
     std::string error;
+    std::intptr_t lockHandle = 0;
 };
 
 class Statement {
@@ -70,6 +71,7 @@ class Statement {
     std::vector<uint8_t> columnBlob(int column) const;
 
   private:
+    std::intptr_t lockHandle = 0;
     std::intptr_t database = 0;
     std::intptr_t statement = 0;
     std::string failure;

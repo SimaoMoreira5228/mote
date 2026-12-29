@@ -4,10 +4,12 @@
 
 #include <sqlite3.h>
 
+#include <atomic>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace mote;
@@ -247,6 +249,56 @@ MOTE_TEST(library_queue_shuffle_and_playback_state) {
     MOTE_CHECK_EQ(loaded->queueIndex, int64_t(2));
     MOTE_CHECK_EQ(loaded->positionMs, int64_t(1234));
 
+    std::filesystem::remove_all(directory);
+}
+
+MOTE_TEST(library_serializes_concurrent_access) {
+    const auto directory = tempDir("mote-lib-concurrent");
+    const auto dbPath = directory + "/library.db";
+    auto opened = Library::open(dbPath);
+    MOTE_REQUIRE(opened.has_value());
+    auto library = std::move(*opened);
+
+    std::atomic<bool> failed = false;
+    std::vector<std::thread> workers;
+    for (int worker = 0; worker < 4; ++worker) {
+        workers.emplace_back([&library, &failed, worker]() {
+            for (int iteration = 0; iteration < 40; ++iteration) {
+                const auto key =
+                    "concurrent_key_" + std::to_string(worker) + "_" + std::to_string(iteration);
+                const auto value =
+                    "value_" + std::to_string(worker) + "_" + std::to_string(iteration);
+                if (!library.setSetting(key, value).has_value()) {
+                    failed.store(true, std::memory_order_relaxed);
+                    return;
+                }
+                auto stored = library.getSetting(key);
+                if (!stored.has_value() || !stored->has_value() || **stored != value) {
+                    failed.store(true, std::memory_order_relaxed);
+                    return;
+                }
+                auto tracks = library.listTracks(TrackQuery{}, 0, 10);
+                if (!tracks.has_value()) {
+                    failed.store(true, std::memory_order_relaxed);
+                    return;
+                }
+                auto count = library.countTracks(TrackQuery{});
+                if (!count.has_value()) {
+                    failed.store(true, std::memory_order_relaxed);
+                    return;
+                }
+            }
+        });
+    }
+    for (auto& worker : workers) {
+        worker.join();
+    }
+    MOTE_CHECK(!failed.load(std::memory_order_relaxed));
+
+    auto finalValue = library.getSetting("concurrent_key_3_39");
+    MOTE_REQUIRE(finalValue.has_value());
+    MOTE_REQUIRE(finalValue->has_value());
+    MOTE_CHECK_EQ(**finalValue, std::string("value_3_39"));
     std::filesystem::remove_all(directory);
 }
 

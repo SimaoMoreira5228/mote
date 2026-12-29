@@ -4,12 +4,70 @@
 #include <sqlite3.h>
 
 #include <limits>
+#include <mutex>
 #include <string>
 #include <utility>
 
 namespace mote {
 
 namespace {
+
+struct __unsafe DatabaseLock {
+    std::recursive_mutex mutex;
+    bool transactionHeld = false;
+};
+
+__unsafe std::intptr_t createDatabaseLock() {
+    return reinterpret_cast<std::intptr_t>(new DatabaseLock());
+}
+
+__unsafe void destroyDatabaseLock(std::intptr_t handle) {
+    delete reinterpret_cast<DatabaseLock*>(handle);
+}
+
+__unsafe void lockDatabase(std::intptr_t handle) {
+    if (handle != 0) {
+        reinterpret_cast<DatabaseLock*>(handle)->mutex.lock();
+    }
+}
+
+__unsafe void unlockDatabase(std::intptr_t handle) {
+    if (handle != 0) {
+        reinterpret_cast<DatabaseLock*>(handle)->mutex.unlock();
+    }
+}
+
+__unsafe void holdTransactionLock(std::intptr_t handle) {
+    if (handle != 0) {
+        reinterpret_cast<DatabaseLock*>(handle)->transactionHeld = true;
+    }
+}
+
+__unsafe void releaseTransactionLock(std::intptr_t handle) {
+    if (handle == 0) {
+        return;
+    }
+    auto* lock = reinterpret_cast<DatabaseLock*>(handle);
+    if (lock->transactionHeld) {
+        lock->transactionHeld = false;
+        lock->mutex.unlock();
+    }
+}
+
+class DatabaseGuard {
+  public:
+    explicit DatabaseGuard(std::intptr_t handle) : lockHandle(handle) {
+        __unsafe { lockDatabase(lockHandle); }
+    }
+    ~DatabaseGuard() {
+        __unsafe { unlockDatabase(lockHandle); }
+    }
+    DatabaseGuard(const DatabaseGuard&) = delete;
+    DatabaseGuard& operator=(const DatabaseGuard&) = delete;
+
+  private:
+    std::intptr_t lockHandle = 0;
+};
 
 // SQLite is an external C library boundary not annotated for Safe C++.
 __unsafe std::intptr_t sqliteOpenHandle(const std::string& path, std::string& error) {
@@ -235,16 +293,24 @@ __unsafe std::vector<uint8_t> sqliteColumnBlobValue(std::intptr_t statement, int
 
 }
 
+Database::Database() {
+    __unsafe { lockHandle = createDatabaseLock(); }
+}
+
 Database::~Database() {
     close();
+    __unsafe { destroyDatabaseLock(lockHandle); }
+    lockHandle = 0;
 }
 
 Database::Database(Database&& other) noexcept :
-    connection(other.connection), error(std::move(other.error)) {
+    connection(other.connection), error(std::move(other.error)), lockHandle(other.lockHandle) {
     other.connection = 0;
+    other.lockHandle = 0;
 }
 
 Outcome<void> Database::open(const std::string& path) {
+    DatabaseGuard guard(lockHandle);
     close();
     connection = sqliteOpenHandle(path, error);
     if (connection == 0) {
@@ -321,6 +387,8 @@ Outcome<void> Database::open(const std::string& path) {
 }
 
 void Database::close() {
+    DatabaseGuard guard(lockHandle);
+    __unsafe { releaseTransactionLock(lockHandle); }
     if (connection != 0) {
         sqliteCloseHandle(connection);
         connection = 0;
@@ -332,14 +400,17 @@ const std::string& Database::lastError() const {
 }
 
 int64_t Database::lastInsertRowId() const {
+    DatabaseGuard guard(lockHandle);
     return connection != 0 ? sqliteLastInsertRowIdHandle(connection) : 0;
 }
 
 int Database::changedRows() const {
+    DatabaseGuard guard(lockHandle);
     return connection != 0 ? sqliteChangesHandle(connection) : 0;
 }
 
 Outcome<void> Database::exec(std::string_view sql) {
+    DatabaseGuard guard(lockHandle);
     if (connection == 0) {
         return failure("database is not open");
     }
@@ -351,18 +422,35 @@ Outcome<void> Database::exec(std::string_view sql) {
 }
 
 Outcome<void> Database::begin() {
-    return exec("BEGIN IMMEDIATE;");
+    DatabaseGuard guard(lockHandle);
+    auto result = exec("BEGIN IMMEDIATE;");
+    if (result.has_value()) {
+        __unsafe { lockDatabase(lockHandle); }
+        __unsafe { holdTransactionLock(lockHandle); }
+    }
+    return result;
 }
 
 Outcome<void> Database::commit() {
-    return exec("COMMIT;");
+    DatabaseGuard guard(lockHandle);
+    auto result = exec("COMMIT;");
+    if (result.has_value()) {
+        __unsafe { releaseTransactionLock(lockHandle); }
+    }
+    return result;
 }
 
 Outcome<void> Database::rollback() {
-    return exec("ROLLBACK;");
+    DatabaseGuard guard(lockHandle);
+    auto result = exec("ROLLBACK;");
+    if (result.has_value()) {
+        __unsafe { releaseTransactionLock(lockHandle); }
+    }
+    return result;
 }
 
-Statement::Statement(Database& db, std::string_view sql) {
+Statement::Statement(Database& db, std::string_view sql) : lockHandle(db.lockHandle) {
+    __unsafe { lockDatabase(lockHandle); }
     if (db.connection == 0) {
         failure = "database is not open";
         failed = true;
@@ -383,6 +471,7 @@ Statement::Statement(Database& db, std::string_view sql) {
 
 Statement::~Statement() {
     sqliteFinalizeStatement(statement);
+    __unsafe { unlockDatabase(lockHandle); }
 }
 
 bool Statement::valid() const {
