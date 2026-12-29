@@ -58,6 +58,7 @@ struct AppOptions {
     std::string stressRemoteUrl;
     int64_t stressRemoteBytes = 0;
     int64_t stressRemoteDurationMs = 2000;
+    int64_t stressSoakSeconds = 0;
 };
 
 enum class SettingsTextField {
@@ -493,6 +494,7 @@ struct App {
 
     bool stressInitialized = false;
     int64_t stressStartedAtMs = 0;
+    int64_t stressSoakDeadlineMs = 0;
     int stressStage = 0;
     int64_t stressStageStartMs = 0;
     int64_t stressNextActionMs = 0;

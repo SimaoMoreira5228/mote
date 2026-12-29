@@ -138,6 +138,7 @@ def main():
     parser.add_argument("--fixtures", default="tests/fixtures")
     parser.add_argument("--renderer", default="software")
     parser.add_argument("--sample-ms", type=int, default=50)
+    parser.add_argument("--soak-seconds", type=int, default=0)
     args = parser.parse_args()
 
     repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -173,6 +174,8 @@ def main():
         str(len(RangeRequestHandler.audio)),
         "--stress-remote-duration-ms",
         "2000",
+        "--stress-soak-seconds",
+        str(args.soak_seconds),
     ]
 
     start = time.monotonic()
@@ -273,6 +276,30 @@ def main():
             f"threads={max(s['threads'] for s in phase_samples)} "
             f"samples={len(phase_samples)}"
         )
+    if args.soak_seconds > 0:
+        soak_samples = [sample for sample in samples if sample["phase"] in ("local", "remote")]
+        if len(soak_samples) >= 4:
+            quarter = max(1, len(soak_samples) // 4)
+            first = soak_samples[:quarter]
+            last = soak_samples[-quarter:]
+            first_pss = statistics.median(sample["pss"] for sample in first) / 1024.0
+            last_pss = statistics.median(sample["pss"] for sample in last) / 1024.0
+            print(
+                "soak_pss_mib "
+                f"min_median_max={stats_mib([sample['pss'] for sample in soak_samples])} "
+                f"first_quarter_median={first_pss:.2f} "
+                f"last_quarter_median={last_pss:.2f} "
+                f"delta={last_pss - first_pss:+.2f}"
+            )
+            print(
+                "soak_rss_mib "
+                f"min_median_max={stats_mib([sample['rss'] for sample in soak_samples])} "
+                f"pss_anon_median="
+                f"{statistics.median(sample['anon'] for sample in soak_samples) / 1024.0:.2f} "
+                f"pss_file_median="
+                f"{statistics.median(sample['file'] for sample in soak_samples) / 1024.0:.2f} "
+                f"threads_max={max(sample['threads'] for sample in soak_samples)}"
+            )
     print(summary_line)
     return 0
 

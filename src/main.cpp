@@ -28,6 +28,7 @@ __unsafe void printUsage() {
         "  --stress-remote-url URL  Synthetic remote stream URL for benchmark\n"
         "  --stress-remote-bytes N  Synthetic remote stream byte length\n"
         "  --stress-remote-duration-ms N  Synthetic remote stream duration\n"
+        "  --stress-soak-seconds N  Repeat stress workload for N seconds\n"
         "  --version            Print the version and exit\n"
         "  --help               Show this help\n"
     );
@@ -130,6 +131,10 @@ __unsafe int main(int argc, char** argv) {
         }
         if (takeValue(argc, argv, index, "--stress-remote-duration-ms", value)) {
             options.stressRemoteDurationMs = std::atoll(value.c_str());
+            continue;
+        }
+        if (takeValue(argc, argv, index, "--stress-soak-seconds", value)) {
+            options.stressSoakSeconds = std::atoll(value.c_str());
             continue;
         }
         if (takeValue(argc, argv, index, "--audio", value)) {

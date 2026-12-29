@@ -3,7 +3,6 @@
 #include "core/clock.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cstdio>
 #include <string>
 #include <utility>
@@ -18,6 +17,14 @@ constexpr int64_t kRemoteDurationMs = 6000;
 constexpr int64_t kCooldownDurationMs = 500;
 constexpr int64_t kActionIntervalMs = 100;
 constexpr int64_t kWindowIntervalMs = 200;
+
+int64_t actionIntervalMs(int64_t soakSeconds) {
+    return soakSeconds > 0 ? 150 : kActionIntervalMs;
+}
+
+int64_t windowIntervalMs(int64_t soakSeconds) {
+    return soakSeconds > 0 ? 1000 : kWindowIntervalMs;
+}
 
 int64_t stressStageDurationMs(int stage) {
     switch (stage) {
@@ -117,14 +124,16 @@ void App::finishStressBenchmark() {
     const auto durationMs = monotonicMs() - stressStartedAtMs;
     std::printf(
         "stress summary minimize_cycles=%d local_seeks=%d local_transitions=%d "
-        "remote_seeks=%d remote_transitions=%d underrun_frames=%u duration_ms=%lld\n",
+        "remote_seeks=%d remote_transitions=%d underrun_frames=%u duration_ms=%lld "
+        "soak_seconds=%lld\n",
         stressMinimizeCycles,
         stressLocalSeeks,
         stressLocalTransitions,
         stressRemoteSeeks,
         stressRemoteTransitions,
         underruns,
-        static_cast<long long>(durationMs)
+        static_cast<long long>(durationMs),
+        static_cast<long long>(options.stressSoakSeconds)
     );
     std::fflush(stdout);
     stressStage = 4;
@@ -134,11 +143,13 @@ void App::finishStressBenchmark() {
 void App::serviceStressBenchmark() {
     if (!stressInitialized) {
         if (options.stressDirectory.empty() || options.stressRemoteUrl.empty() ||
-            options.stressRemoteBytes <= 0 || options.stressRemoteDurationMs <= 0) {
+            options.stressRemoteBytes <= 0 || options.stressRemoteDurationMs <= 0 ||
+            options.stressSoakSeconds < 0 || options.stressSoakSeconds > 24 * 3600) {
             std::fprintf(
                 stderr,
                 "mote: stress benchmark requires --stress-benchmark DIR, --stress-remote-url URL, "
-                "--stress-remote-bytes N and --stress-remote-duration-ms N\n"
+                "--stress-remote-bytes N, --stress-remote-duration-ms N and an optional bounded "
+                "--stress-soak-seconds N\n"
             );
             stressStage = 4;
             running = false;
@@ -146,6 +157,8 @@ void App::serviceStressBenchmark() {
         }
         stressInitialized = true;
         stressStartedAtMs = monotonicMs();
+        stressSoakDeadlineMs =
+            stressStartedAtMs + kWarmupDurationMs + options.stressSoakSeconds * 1000;
         stressStage = 0;
         stressStageStartMs = stressStartedAtMs;
         stressStartUnderruns = engine ? engine->underrunFrames() : uint32_t(0);
@@ -166,8 +179,8 @@ void App::serviceStressBenchmark() {
         stressStage = 1;
         stressStageStartMs = now;
         stressActionIndex = 0;
-        stressNextActionMs = now + kActionIntervalMs;
-        stressNextWindowMs = now + kWindowIntervalMs;
+        stressNextActionMs = now + actionIntervalMs(options.stressSoakSeconds);
+        stressNextWindowMs = now + windowIntervalMs(options.stressSoakSeconds);
         startStressLocal(0);
         ++stressLocalTransitions;
         std::printf("stress phase=local\n");
@@ -186,7 +199,7 @@ void App::serviceStressBenchmark() {
                 stressMinimized = true;
                 ++stressMinimizeCycles;
             }
-            stressNextWindowMs = now + kWindowIntervalMs;
+            stressNextWindowMs = now + windowIntervalMs(options.stressSoakSeconds);
         }
         if (now >= stressNextActionMs) {
             if (stressStage == 1) {
@@ -209,7 +222,7 @@ void App::serviceStressBenchmark() {
                 }
             }
             ++stressActionIndex;
-            stressNextActionMs = now + kActionIntervalMs;
+            stressNextActionMs = now + actionIntervalMs(options.stressSoakSeconds);
             dirty = true;
         }
         if (now - stressStageStartMs < stressStageDurationMs(stressStage)) {
@@ -219,11 +232,24 @@ void App::serviceStressBenchmark() {
             stressStage = 2;
             stressStageStartMs = now;
             stressActionIndex = 0;
-            stressNextActionMs = now + kActionIntervalMs;
-            stressNextWindowMs = now + kWindowIntervalMs;
+            stressNextActionMs = now + actionIntervalMs(options.stressSoakSeconds);
+            stressNextWindowMs = now + windowIntervalMs(options.stressSoakSeconds);
             startStressRemote(0);
             ++stressRemoteTransitions;
             std::printf("stress phase=remote\n");
+            std::fflush(stdout);
+            dirty = true;
+            return;
+        }
+        if (options.stressSoakSeconds > 0 && now < stressSoakDeadlineMs) {
+            stressStage = 1;
+            stressStageStartMs = now;
+            stressActionIndex = 0;
+            stressNextActionMs = now + actionIntervalMs(options.stressSoakSeconds);
+            stressNextWindowMs = now + windowIntervalMs(options.stressSoakSeconds);
+            startStressLocal(0);
+            ++stressLocalTransitions;
+            std::printf("stress phase=local\n");
             std::fflush(stdout);
             dirty = true;
             return;
