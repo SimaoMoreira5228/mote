@@ -5,6 +5,7 @@ add_executable(mote_tests
     test_metadata.cpp
     test_library.cpp
     test_app.cpp
+    test_hardening.cpp
 )
 if(TARGET mote_network AND UNIX)
     target_sources(mote_tests PRIVATE test_remote.cpp test_remote_account.cpp test_oauth.cpp test_browser_signin.cpp)
@@ -19,6 +20,8 @@ target_include_directories(mote_tests SYSTEM PRIVATE
 target_compile_definitions(mote_tests PRIVATE MOTE_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 target_link_libraries(mote_tests PRIVATE mote_lib)
 add_test(NAME mote_tests COMMAND mote_tests)
+add_test(NAME mote_hardening COMMAND $<TARGET_FILE:mote_tests> hardening_)
+set_tests_properties(mote_hardening PROPERTIES TIMEOUT 120)
 find_program(DBUS_RUN_SESSION dbus-run-session)
 find_program(BUSCTL busctl)
 if(DBUS_RUN_SESSION AND BUSCTL)

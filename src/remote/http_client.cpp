@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -73,6 +74,10 @@ struct __unsafe WriteContext {
 
 __unsafe size_t writeCallback(char* data, size_t size, size_t count, void* userData) {
     auto* context = static_cast<WriteContext*>(userData);
+    if (size != 0 && count > std::numeric_limits<size_t>::max() / size) {
+        context->overflow = true;
+        return 0;
+    }
     const size_t bytes = size * count;
     if (bytes > context->limit - std::min(context->limit, context->body->size())) {
         context->overflow = true;
@@ -239,7 +244,8 @@ HttpClient::HttpClient(bool allowLoopbackHttp) : allowInsecureLoopback(allowLoop
 }
 
 bool HttpClient::isAllowedUrl(const std::string& url, bool allowLoopbackHttp) {
-    if (url.empty() || hasControlCharacters(url) || url.find(' ') != std::string::npos) {
+    if (url.empty() || url.size() > 8192 || hasControlCharacters(url) ||
+        url.find(' ') != std::string::npos) {
         return false;
     }
 
@@ -292,8 +298,12 @@ Outcome<HttpResponse> HttpClient::send(const HttpRequest& request) const {
     if (request.body.size() > kAbsoluteMaxResponseBytes) {
         return failure("http request body too large");
     }
+    if (request.headers.size() > 64) {
+        return failure("too many http headers");
+    }
     for (const auto& header : request.headers) {
-        if (hasControlCharacters(header) || header.find(':') == std::string::npos) {
+        if (header.size() > 8192 || hasControlCharacters(header) ||
+            header.find(':') == std::string::npos) {
             return failure("invalid http header");
         }
     }
