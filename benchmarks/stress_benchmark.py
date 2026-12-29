@@ -137,6 +137,8 @@ def main():
     parser.add_argument("--audio", default="tests/fixtures/tone.webm")
     parser.add_argument("--fixtures", default="tests/fixtures")
     parser.add_argument("--renderer", default="software")
+    parser.add_argument("--width", type=int, default=1280)
+    parser.add_argument("--height", type=int, default=720)
     parser.add_argument("--sample-ms", type=int, default=50)
     parser.add_argument("--soak-seconds", type=int, default=0)
     args = parser.parse_args()
@@ -163,6 +165,8 @@ def main():
         data_dir,
         "--renderer",
         args.renderer,
+        "--window-size",
+        f"{args.width}x{args.height}",
         "--audio",
         "null",
         "--no-mpris",

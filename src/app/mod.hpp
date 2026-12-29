@@ -49,6 +49,8 @@ struct AppOptions {
     bool hiddenWindow = false;
     bool scanOnStart = false;
     bool compactWindow = false;
+    int windowWidth = 1280;
+    int windowHeight = 720;
     int exitAfterMs = 0;
     std::string screenshotPath;
     int screenshotDelayMs = 0;

@@ -135,8 +135,8 @@ __unsafe Outcome<void> App::initialize() {
     applyTheme();
 
     RendererOptions rendererOptions;
-    rendererOptions.width = options.compactWindow ? 480 : 1280;
-    rendererOptions.height = options.compactWindow ? 112 : 720;
+    rendererOptions.width = options.compactWindow ? 480 : options.windowWidth;
+    rendererOptions.height = options.compactWindow ? 112 : options.windowHeight;
     rendererOptions.requestedDriver =
         options.rendererDriver.empty() ? rendererPreference : options.rendererDriver;
     rendererOptions.hidden = options.hiddenWindow;

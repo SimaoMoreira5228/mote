@@ -20,6 +20,7 @@ __unsafe void printUsage() {
         "  --audio BACKEND      default or null\n"
         "  --hidden             Start with a hidden window\n"
         "  --compact            Start with the compact window size\n"
+        "  --window-size WxH    Start with a specific window size\n"
         "  --no-mpris           Disable MPRIS media controls\n"
         "  --exit-after-ms N    Exit automatically after N milliseconds\n"
         "  --screenshot PATH    Save a BMP screenshot and exit\n"
@@ -32,6 +33,35 @@ __unsafe void printUsage() {
         "  --version            Print the version and exit\n"
         "  --help               Show this help\n"
     );
+}
+
+bool parseWindowSize(const std::string& text, int& width, int& height) {
+    const auto separator = text.find('x');
+    if (separator == std::string::npos || separator == 0 || separator + 1 >= text.size()) {
+        return false;
+    }
+    const auto parseDimension = [](const std::string& part, int& value) {
+        if (part.empty()) {
+            return false;
+        }
+        int parsed = 0;
+        for (const char character : part) {
+            if (character < '0' || character > '9') {
+                return false;
+            }
+            parsed = parsed * 10 + (character - '0');
+            if (parsed > 7680) {
+                return false;
+            }
+        }
+        if (parsed < 320) {
+            return false;
+        }
+        value = parsed;
+        return true;
+    };
+    return parseDimension(text.substr(0, separator), width) &&
+        parseDimension(text.substr(separator + 1), height);
 }
 
 __unsafe bool takeValue(int argc, char** argv, int& index, const char* option, std::string& value) {
@@ -94,6 +124,13 @@ __unsafe int main(int argc, char** argv) {
         }
         if (takeValue(argc, argv, index, "--renderer", value)) {
             options.rendererDriver = value;
+            continue;
+        }
+        if (takeValue(argc, argv, index, "--window-size", value)) {
+            if (!parseWindowSize(value, options.windowWidth, options.windowHeight)) {
+                std::fprintf(stderr, "mote: invalid window size '%s'\n", value.c_str());
+                return 2;
+            }
             continue;
         }
         if (takeValue(argc, argv, index, "--font", value)) {
