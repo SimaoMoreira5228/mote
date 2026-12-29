@@ -330,6 +330,7 @@ void App::clearRemoteAccountState() {
     remoteError.clear();
     remoteListActive = false;
     detailRemoteKind = RemoteDetailKind::None;
+    detailRemotePlaylistId.clear();
     remoteDetailContinuation.clear();
     remoteSearchFilter = RemoteSearchFilter::Songs;
     clearRemoteSearchResults();

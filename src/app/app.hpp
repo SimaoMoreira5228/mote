@@ -159,8 +159,17 @@ struct App {
     void syncRemoteRowLikes();
     bool isRemoteLiked(const std::string& videoId) const;
     __unsafe void toggleRemoteLike(const std::string& videoId, bool liked);
+    __unsafe void setRemoteAlbumSaved(const std::string& playlistId, bool saved);
+    __unsafe void setRemoteArtistSubscribed(const std::string& channelId, bool subscribed);
+    bool isRemoteAlbumSaved(const std::string& playlistId) const;
+    bool isRemoteArtistSubscribed(const std::string& channelId) const;
     void openRemotePlaylist(std::string playlistId, std::string playlistTitle);
-    void openRemoteAlbum(std::string browseId, std::string title, std::string artist);
+    void openRemoteAlbum(
+        std::string browseId,
+        std::string playlistId,
+        std::string title,
+        std::string artist
+    );
     void openRemoteArtist(std::string browseId, std::string name);
     __unsafe void syncRemoteOperations();
     void pushPendingRemoteOperation(std::string kind, std::string targetId, std::string payload);
@@ -367,6 +376,7 @@ struct App {
     float remoteModalScroll = 0.0f;
     std::vector<RemoteOperationStatus> remoteOperations;
     RemoteDetailKind detailRemoteKind = RemoteDetailKind::None;
+    std::string detailRemotePlaylistId;
     std::string remoteDetailContinuation;
     RemoteSearchFilter remoteSearchFilter = RemoteSearchFilter::Songs;
     std::vector<RemoteAlbum> remoteSearchAlbums;

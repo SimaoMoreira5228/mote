@@ -22,6 +22,8 @@ constexpr uint32_t kTrackAddGroup = 108;
 constexpr uint32_t kTrackRemoveGroup = 109;
 constexpr uint32_t kAlbumCardGroup = 110;
 constexpr uint32_t kArtistRowGroup = 111;
+constexpr uint32_t kRemoteAlbumToggleButton = 112;
+constexpr uint32_t kRemoteArtistToggleButton = 113;
 
 constexpr float kRowHeight = 52.0f;
 constexpr float kTableHeaderHeight = 30.0f;
@@ -129,6 +131,10 @@ void App::drawTrackView(
     const Rect playButton{right - 78.0f, top + 4.0f, 78.0f, 36.0f};
     bool remoteMore = false;
     bool remoteDelete = false;
+    bool remoteAlbumToggle = false;
+    bool remoteAlbumSaved = false;
+    bool remoteArtistToggle = false;
+    bool remoteArtistSubscribed = false;
 #if defined(MOTE_HAVE_CURL)
     if (accountSignedIn) {
         if (view == View::Search && remoteSearchFilter == RemoteSearchFilter::Songs) {
@@ -137,10 +143,21 @@ void App::drawTrackView(
             remoteMore = !remoteDetailContinuation.empty();
             remoteDelete = true;
         }
+        if (view == View::AlbumDetail && detailRemoteKind == RemoteDetailKind::Album &&
+            !detailRemotePlaylistId.empty()) {
+            remoteAlbumToggle = true;
+            remoteAlbumSaved = isRemoteAlbumSaved(detailRemotePlaylistId);
+        }
+        if (view == View::ArtistDetail && detailRemoteKind == RemoteDetailKind::Artist &&
+            !detailValue.empty()) {
+            remoteArtistToggle = true;
+            remoteArtistSubscribed = isRemoteArtistSubscribed(detailValue);
+        }
     }
 #endif
     const float controlsLeft = playButton.x - (playlistHeader ? 128.0f : 0.0f) -
-        (remoteMore ? 144.0f : 0.0f) - (remoteDelete ? 88.0f : 0.0f);
+        (remoteMore ? 144.0f : 0.0f) - (remoteDelete ? 88.0f : 0.0f) -
+        ((remoteAlbumToggle || remoteArtistToggle) ? 122.0f : 0.0f);
     const std::string countText = std::to_string(viewTotal) + (viewTotal == 1 ? " song" : " songs");
     const float countWidth = ui.measureWidth(countText, 14.0f);
     const float measureTitle = ui.measureWidth(title, 32.0f, true);
@@ -184,6 +201,41 @@ void App::drawTrackView(
     ui.drawFocusRing(playAllId, playButton);
 
 #if defined(MOTE_HAVE_CURL)
+    if (remoteAlbumToggle || remoteArtistToggle) {
+        const Rect toggleButton{playButton.x - 10.0f - 112.0f, top + 4.0f, 112.0f, 36.0f};
+        const bool hovered = toggleButton.contains(ui.input.mouseX, ui.input.mouseY);
+        ui.renderer().fillRoundedRect(
+            toggleButton,
+            6.0f,
+            hovered ? mix(theme.panel, theme.ink, 0.1f) : theme.panel
+        );
+        const uint64_t toggleId =
+            widgetId(remoteAlbumToggle ? kRemoteAlbumToggleButton : kRemoteArtistToggleButton);
+        if (ui.buttonBehavior(toggleId, toggleButton)) {
+            if (remoteAlbumToggle) {
+                const auto playlistId = detailRemotePlaylistId;
+                setRemoteAlbumSaved(playlistId, !remoteAlbumSaved);
+            } else {
+                const auto channelId = detailValue;
+                setRemoteArtistSubscribed(channelId, !remoteArtistSubscribed);
+            }
+        }
+        std::string_view label;
+        if (remoteAlbumToggle) {
+            label = remoteAlbumSaved ? "Remove album" : "Save album";
+        } else {
+            label = remoteArtistSubscribed ? "Unsubscribe" : "Subscribe";
+        }
+        ui.drawTextMidY(
+            toggleButton.x + 14.0f,
+            toggleButton.y + toggleButton.h * 0.5f,
+            label,
+            theme.ink,
+            13.0f,
+            true
+        );
+        ui.drawFocusRing(toggleId, toggleButton);
+    }
     if (remoteDelete) {
         const Rect deleteButton{playButton.x - 10.0f - 78.0f, top + 4.0f, 78.0f, 36.0f};
         const bool deleteHovered = deleteButton.contains(ui.input.mouseX, ui.input.mouseY);

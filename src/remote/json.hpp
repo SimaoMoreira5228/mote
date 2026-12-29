@@ -86,6 +86,7 @@ class JsonWriter {
     bool addBool(JsonNode object, std::string_view key, bool value);
     bool addNode(JsonNode object, std::string_view key, JsonNode value);
     bool addArrayItem(JsonNode array, JsonNode value);
+    bool addStringItem(JsonNode array, std::string_view value);
     Outcome<std::string> finish();
 
   private:

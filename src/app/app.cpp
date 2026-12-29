@@ -570,6 +570,11 @@ void App::refreshCurrentView() {
         remoteListActive = true;
         activeQuery = queryForCurrentView();
         refreshRemoteDetail();
+        if (detailRemoteKind == RemoteDetailKind::Album) {
+            refreshRemoteSavedAlbums();
+        } else if (detailRemoteKind == RemoteDetailKind::Artist) {
+            refreshRemoteSavedArtists();
+        }
         refreshPlaylists();
         refreshScanFolders();
         dirty = true;
@@ -643,6 +648,7 @@ void App::setView(View newView) {
 
 void App::openAlbum(const std::string& album, const std::string& artist) {
     detailRemoteKind = RemoteDetailKind::None;
+    detailRemotePlaylistId.clear();
     detailValue = album;
     detailValue2 = artist;
     detailTitle = album;
@@ -656,6 +662,7 @@ void App::openAlbum(const std::string& album, const std::string& artist) {
 
 void App::openArtist(const std::string& artist) {
     detailRemoteKind = RemoteDetailKind::None;
+    detailRemotePlaylistId.clear();
     detailValue = artist;
     detailValue2.clear();
     detailTitle = artist;
@@ -669,6 +676,7 @@ void App::openArtist(const std::string& artist) {
 
 void App::openPlaylist(PlaylistId id) {
     detailRemoteKind = RemoteDetailKind::None;
+    detailRemotePlaylistId.clear();
     detailPlaylistId = id;
     detailValue.clear();
     detailValue2.clear();

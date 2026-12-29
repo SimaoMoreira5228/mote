@@ -2,6 +2,7 @@
 
 #include "core/clock.hpp"
 
+#include <algorithm>
 #include <string>
 #include <utility>
 #include <vector>
@@ -61,6 +62,114 @@ void App::pushPendingRemoteOperation(std::string kind, std::string targetId, std
     }
     remoteOperations = std::move(next);
     dirty = true;
+}
+
+bool App::isRemoteAlbumSaved(const std::string& playlistId) const {
+    if (playlistId.empty()) {
+        return false;
+    }
+    return std::any_of(
+        remoteSavedAlbums.begin(),
+        remoteSavedAlbums.end(),
+        [&playlistId](const RemoteAlbum& album) { return album.playlistId == playlistId; }
+    );
+}
+
+bool App::isRemoteArtistSubscribed(const std::string& channelId) const {
+    if (channelId.empty()) {
+        return false;
+    }
+    return std::any_of(
+        remoteSavedArtists.begin(),
+        remoteSavedArtists.end(),
+        [&channelId](const RemoteArtist& artist) { return artist.browseId == channelId; }
+    );
+}
+
+__unsafe void App::setRemoteAlbumSaved(const std::string& playlistId, bool saved) {
+    if (!remoteAccount || !accountSignedIn || playlistId.empty()) {
+        return;
+    }
+    if (!remoteEditEnabled) {
+        showStatus("Turn on Allow changes to YouTube Music in Settings first", 4000);
+        return;
+    }
+    const auto target = playlistId;
+    const bool saving = saved;
+    showStatus(saving ? "Saving album to library..." : "Removing album from library...", 1500);
+    pushPendingRemoteOperation("library", target, saving ? "1" : "0");
+    worker.post([this, target, saving]() {
+        auto result = remoteAccount->setLibraryItemSaved(
+            RemoteAccountDeps{*library, *remoteCredentials},
+            target,
+            saving
+        );
+        auto operations =
+            remoteAccount->operations(RemoteAccountDeps{*library, *remoteCredentials}, 20);
+        postToMain(
+            [this, saving, result = std::move(result), operations = std::move(operations)]() {
+                if (!accountSignedIn) {
+                    return;
+                }
+                remoteOperations = std::move(operations);
+                if (!result.has_value()) {
+                    showStatus("Library update failed: " + result.error().message, 6000);
+                    dirty = true;
+                    return;
+                }
+                if (view == View::Albums && albumSourceRemote) {
+                    refreshCurrentView();
+                } else {
+                    refreshRemoteSavedAlbums();
+                }
+                showStatus(saving ? "Saved album to library" : "Removed album from library", 3000);
+                dirty = true;
+            }
+        );
+    });
+}
+
+__unsafe void App::setRemoteArtistSubscribed(const std::string& channelId, bool subscribed) {
+    if (!remoteAccount || !accountSignedIn || channelId.empty()) {
+        return;
+    }
+    if (!remoteEditEnabled) {
+        showStatus("Turn on Allow changes to YouTube Music in Settings first", 4000);
+        return;
+    }
+    const auto target = channelId;
+    const bool subscribing = subscribed;
+    showStatus(subscribing ? "Subscribing to artist..." : "Unsubscribing from artist...", 1500);
+    pushPendingRemoteOperation("subscription", target, subscribing ? "1" : "0");
+    worker.post([this, target, subscribing]() {
+        auto result = remoteAccount->setArtistSubscribed(
+            RemoteAccountDeps{*library, *remoteCredentials},
+            target,
+            subscribing
+        );
+        auto operations =
+            remoteAccount->operations(RemoteAccountDeps{*library, *remoteCredentials}, 20);
+        postToMain(
+            [this, subscribing, result = std::move(result), operations = std::move(operations)]() {
+                if (!accountSignedIn) {
+                    return;
+                }
+                remoteOperations = std::move(operations);
+                if (!result.has_value()) {
+                    showStatus("Subscription update failed: " + result.error().message, 6000);
+                    dirty = true;
+                    return;
+                }
+                if (view == View::Artists && artistSourceRemote) {
+                    refreshCurrentView();
+                } else {
+                    refreshRemoteSavedArtists();
+                }
+                showStatus(subscribing ? "Subscribed to artist" : "Unsubscribed from artist", 3000);
+                dirty = true;
+            }
+        );
+    });
 }
 
 void App::openCreatePlaylistModal() {

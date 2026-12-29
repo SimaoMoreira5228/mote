@@ -579,6 +579,43 @@ Outcome<void> YouTubeMusicClient::setLiked(const std::string& videoId, bool like
     return {};
 }
 
+Outcome<void> YouTubeMusicClient::setPlaylistSaved(const std::string& playlistId, bool saved) {
+    if (!capabilityFlags.library || playlistId.empty()) {
+        return failure("invalid library request");
+    }
+    auto response = post(
+        saved ? "like/like" : "like/removelike",
+        [playlistId](JsonWriter& writer, JsonNode root) {
+            const auto target = writer.newObject();
+            (void)writer.addString(target, "playlistId", playlistId);
+            (void)writer.addNode(root, "target", target);
+        }
+    );
+    if (!response.has_value()) {
+        return std::unexpected(response.error());
+    }
+    return {};
+}
+
+Outcome<void>
+YouTubeMusicClient::setArtistSubscribed(const std::string& channelId, bool subscribed) {
+    if (!capabilityFlags.subscriptions || channelId.empty()) {
+        return failure("invalid subscription request");
+    }
+    auto response = post(
+        subscribed ? "subscription/subscribe" : "subscription/unsubscribe",
+        [channelId](JsonWriter& writer, JsonNode root) {
+            const auto channels = writer.newArray();
+            (void)writer.addStringItem(channels, channelId);
+            (void)writer.addNode(root, "channelIds", channels);
+        }
+    );
+    if (!response.has_value()) {
+        return std::unexpected(response.error());
+    }
+    return {};
+}
+
 Outcome<std::string> YouTubeMusicClient::createPlaylist(const std::string& title) {
     if (!capabilityFlags.playlists || title.empty()) {
         return failure("invalid playlist request");

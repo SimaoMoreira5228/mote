@@ -81,6 +81,10 @@ Outcome<std::string> RemoteAccountService::executeOperation(
         YouTubeMusicClient client(http, config, *auth);
         if (kind == "like") {
             result = operationOutcome(client.setLiked(targetId, payload == "1"));
+        } else if (kind == "library") {
+            result = operationOutcome(client.setPlaylistSaved(targetId, payload == "1"));
+        } else if (kind == "subscription") {
+            result = operationOutcome(client.setArtistSubscribed(targetId, payload == "1"));
         } else if (kind == "playlist_create") {
             result = client.createPlaylist(payload);
             if (result.has_value() && result->empty()) {
@@ -133,6 +137,57 @@ RemoteAccountService::setLiked(RemoteAccountDeps deps, const std::string& videoI
         return std::unexpected(inserted.error());
     }
     auto result = executeOperation(deps, *inserted, "like", videoId, liked ? "1" : "0");
+    if (!result.has_value()) {
+        return std::unexpected(result.error());
+    }
+    return {};
+}
+
+Outcome<void> RemoteAccountService::setLibraryItemSaved(
+    RemoteAccountDeps deps,
+    const std::string& playlistId,
+    bool saved
+) {
+    if (sessionAccountId.empty()) {
+        return failure("not signed in");
+    }
+    if (!editsEnabled(deps)) {
+        return failure("YouTube Music changes are disabled in Settings");
+    }
+    if (!capabilityFlags.library || playlistId.empty()) {
+        return failure("invalid library request");
+    }
+    auto inserted = insertOperation(deps, "library", playlistId, saved ? "1" : "0");
+    if (!inserted.has_value()) {
+        return std::unexpected(inserted.error());
+    }
+    auto result = executeOperation(deps, *inserted, "library", playlistId, saved ? "1" : "0");
+    if (!result.has_value()) {
+        return std::unexpected(result.error());
+    }
+    return {};
+}
+
+Outcome<void> RemoteAccountService::setArtistSubscribed(
+    RemoteAccountDeps deps,
+    const std::string& channelId,
+    bool subscribed
+) {
+    if (sessionAccountId.empty()) {
+        return failure("not signed in");
+    }
+    if (!editsEnabled(deps)) {
+        return failure("YouTube Music changes are disabled in Settings");
+    }
+    if (!capabilityFlags.subscriptions || channelId.empty()) {
+        return failure("invalid subscription request");
+    }
+    auto inserted = insertOperation(deps, "subscription", channelId, subscribed ? "1" : "0");
+    if (!inserted.has_value()) {
+        return std::unexpected(inserted.error());
+    }
+    auto result =
+        executeOperation(deps, *inserted, "subscription", channelId, subscribed ? "1" : "0");
     if (!result.has_value()) {
         return std::unexpected(result.error());
     }

@@ -223,6 +223,16 @@ __unsafe bool jsonMutAddArrayItem(std::intptr_t array, std::intptr_t value) {
     );
 }
 
+__unsafe bool
+jsonMutAddStringItem(std::intptr_t document, std::intptr_t array, std::string_view value) {
+    return yyjson_mut_arr_add_strn(
+        reinterpret_cast<yyjson_mut_doc*>(document),
+        reinterpret_cast<yyjson_mut_val*>(array),
+        value.data(),
+        value.size()
+    );
+}
+
 __unsafe std::string jsonMutWriteDocument(std::intptr_t document) {
     size_t length = 0;
     char* json = yyjson_mut_write(reinterpret_cast<yyjson_mut_doc*>(document), 0, &length);
@@ -374,6 +384,10 @@ bool JsonWriter::addNode(JsonNode object, std::string_view key, JsonNode value) 
 
 bool JsonWriter::addArrayItem(JsonNode array, JsonNode value) {
     return doc != 0 && jsonMutAddArrayItem(array.handle, value.handle);
+}
+
+bool JsonWriter::addStringItem(JsonNode array, std::string_view value) {
+    return doc != 0 && jsonMutAddStringItem(doc, array.handle, value);
 }
 
 Outcome<std::string> JsonWriter::finish() {

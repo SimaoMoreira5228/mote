@@ -129,6 +129,10 @@ class RemoteAccountService {
     Outcome<int64_t> cacheBytes(RemoteAccountDeps deps) const;
 
     Outcome<void> setLiked(RemoteAccountDeps deps, const std::string& videoId, bool liked);
+    Outcome<void>
+    setLibraryItemSaved(RemoteAccountDeps deps, const std::string& playlistId, bool saved);
+    Outcome<void>
+    setArtistSubscribed(RemoteAccountDeps deps, const std::string& channelId, bool subscribed);
     Outcome<std::string> createPlaylist(RemoteAccountDeps deps, const std::string& title);
     Outcome<void> addTrackToPlaylist(
         RemoteAccountDeps deps,

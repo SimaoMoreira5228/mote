@@ -104,6 +104,8 @@ struct YouTubeMusicCapabilities {
     bool browse = true;
     bool likes = true;
     bool playlists = true;
+    bool library = true;
+    bool subscriptions = true;
     bool historyReporting = false;
 };
 
@@ -152,6 +154,8 @@ class YouTubeMusicClient {
     resolveAudioStream(const std::string& videoId, const std::string& visitorData);
 
     Outcome<void> setLiked(const std::string& videoId, bool liked);
+    Outcome<void> setPlaylistSaved(const std::string& playlistId, bool saved);
+    Outcome<void> setArtistSubscribed(const std::string& channelId, bool subscribed);
     Outcome<std::string> createPlaylist(const std::string& title);
     Outcome<void> deletePlaylist(const std::string& playlistId);
     Outcome<void> addTrackToPlaylist(const std::string& playlistId, const std::string& videoId);

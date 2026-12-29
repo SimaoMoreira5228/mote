@@ -415,6 +415,119 @@ MOTE_TEST(account_playlist_create_operations_and_retry) {
     std::filesystem::remove_all(dir);
 }
 
+MOTE_TEST(account_library_and_subscription_operations) {
+    const auto dir = tempDirForAccount();
+    auto libResult = Library::open(dir + "/library.db");
+    MOTE_REQUIRE(libResult.has_value());
+    auto library = std::move(*libResult);
+
+    std::atomic<int> libraryFailures{1};
+    LocalHttpServer server;
+    MOTE_REQUIRE(server.start([&libraryFailures](const LocalHttpServer::Request& request) {
+        LocalHttpServer::Response response;
+        if (request.target.rfind("/youtubei/v1/account/account_menu", 0) == 0) {
+            response.body =
+                R"({"contents":{"accountSettings":{"accountId":"alice","accountName":"Alice"}}})";
+        } else if (request.target.rfind("/youtubei/v1/like/like", 0) == 0) {
+            if (request.body.find("\"playlistId\":\"OLAK5uy_saved\"") != std::string::npos &&
+                libraryFailures.load() > 0) {
+                libraryFailures.store(0);
+                response.status = 503;
+                response.body = "{}";
+            } else {
+                response.body = "{}";
+            }
+        } else if (
+            request.target.rfind("/youtubei/v1/like/removelike", 0) == 0 ||
+            request.target.rfind("/youtubei/v1/subscription/", 0) == 0
+        ) {
+            response.body = "{}";
+        } else {
+            response.status = 404;
+        }
+        return response;
+    }));
+
+    HttpClient http(true);
+    YouTubeMusicConfig config;
+    config.baseUrl = server.baseUrl();
+    auto store = std::make_unique<MemoryCredentialStore>();
+    RemoteAccountService service(library, http, config, *store);
+    MOTE_REQUIRE(
+        service.signIn(RemoteAccountDeps{library, *store}, "alice", "Alice", "token-a").has_value()
+    );
+
+    MOTE_CHECK(!service
+                    .setLibraryItemSaved(RemoteAccountDeps{library, *store}, "OLAK5uy_saved", true)
+                    .has_value());
+    MOTE_CHECK(!service.setArtistSubscribed(RemoteAccountDeps{library, *store}, "UCartist", true)
+                    .has_value());
+    MOTE_CHECK(service.operations(RemoteAccountDeps{library, *store}, 10).empty());
+    MOTE_CHECK_EQ(server.requests().size(), size_t(0));
+
+    MOTE_REQUIRE(library.setSetting("remote_edit_enabled", "1").has_value());
+    auto failed =
+        service.setLibraryItemSaved(RemoteAccountDeps{library, *store}, "OLAK5uy_saved", true);
+    MOTE_REQUIRE(!failed.has_value());
+    auto failedState =
+        service.operationState(RemoteAccountDeps{library, *store}, "library", "OLAK5uy_saved");
+    MOTE_REQUIRE(failedState.has_value());
+    MOTE_CHECK_EQ(failedState->state, std::string("failed"));
+    MOTE_CHECK_EQ(failedState->payload, std::string("1"));
+    MOTE_CHECK_EQ(failedState->attempts, 1);
+    MOTE_CHECK(failedState->lastError.find("503") != std::string::npos);
+    const auto libraryOperationId = failedState->id;
+    MOTE_REQUIRE(
+        service.retryOperation(RemoteAccountDeps{library, *store}, libraryOperationId).has_value()
+    );
+    auto confirmed =
+        service.operationState(RemoteAccountDeps{library, *store}, "library", "OLAK5uy_saved");
+    MOTE_REQUIRE(confirmed.has_value());
+    MOTE_CHECK_EQ(confirmed->state, std::string("confirmed"));
+    MOTE_CHECK_EQ(confirmed->attempts, 2);
+
+    MOTE_REQUIRE(
+        service.setLibraryItemSaved(RemoteAccountDeps{library, *store}, "OLAK5uy_saved", false)
+            .has_value()
+    );
+    MOTE_REQUIRE(service.setArtistSubscribed(RemoteAccountDeps{library, *store}, "UCartist", true)
+                     .has_value());
+    MOTE_REQUIRE(service.setArtistSubscribed(RemoteAccountDeps{library, *store}, "UCartist", false)
+                     .has_value());
+    auto operations = service.operations(RemoteAccountDeps{library, *store}, 20);
+    MOTE_REQUIRE(operations.size() == 4);
+    MOTE_CHECK_EQ(operations[0].kind, std::string("subscription"));
+    MOTE_CHECK_EQ(operations[0].payload, std::string("0"));
+    MOTE_CHECK_EQ(operations[1].kind, std::string("subscription"));
+    MOTE_CHECK_EQ(operations[1].payload, std::string("1"));
+    MOTE_CHECK_EQ(operations[2].kind, std::string("library"));
+    MOTE_CHECK_EQ(operations[2].payload, std::string("0"));
+    MOTE_CHECK_EQ(operations[3].kind, std::string("library"));
+    MOTE_CHECK_EQ(operations[3].payload, std::string("1"));
+    for (const auto& operation : operations) {
+        MOTE_CHECK_EQ(operation.state, std::string("confirmed"));
+    }
+
+    int libraryBodies = 0;
+    int subscriptionBodies = 0;
+    for (const auto& request : server.requests()) {
+        if (request.target.rfind("/youtubei/v1/like/", 0) == 0 &&
+            request.body.find("playlistId") != std::string::npos) {
+            ++libraryBodies;
+            MOTE_CHECK(request.body.find("OLAK5uy_saved") != std::string::npos);
+        }
+        if (request.target.rfind("/youtubei/v1/subscription/", 0) == 0) {
+            ++subscriptionBodies;
+            MOTE_CHECK(request.body.find("\"channelIds\":[\"UCartist\"]") != std::string::npos);
+        }
+    }
+    MOTE_CHECK_EQ(libraryBodies, 3);
+    MOTE_CHECK_EQ(subscriptionBodies, 2);
+
+    server.stop();
+    std::filesystem::remove_all(dir);
+}
+
 MOTE_TEST(account_edit_gate_and_discard_pending_operations) {
     const auto dir = tempDirForAccount();
     auto libResult = Library::open(dir + "/library.db");
@@ -455,6 +568,11 @@ MOTE_TEST(account_edit_gate_and_discard_pending_operations) {
                     .has_value());
     MOTE_CHECK(!service.deletePlaylist(RemoteAccountDeps{library, *store}, "PL1").has_value());
     MOTE_CHECK(!service.createPlaylist(RemoteAccountDeps{library, *store}, "Mix").has_value());
+    MOTE_CHECK(!service
+                    .setLibraryItemSaved(RemoteAccountDeps{library, *store}, "OLAK5uy_saved", true)
+                    .has_value());
+    MOTE_CHECK(!service.setArtistSubscribed(RemoteAccountDeps{library, *store}, "UCartist", true)
+                    .has_value());
     MOTE_CHECK_EQ(server.requests().size(), size_t(0));
 
     MOTE_REQUIRE(library.setSetting("remote_edit_enabled", "1").has_value());

@@ -17,6 +17,12 @@ std::string operationTitle(const RemoteOperationStatus& operation) {
     if (operation.kind == "like") {
         return operation.payload == "1" ? "Like song" : "Unlike song";
     }
+    if (operation.kind == "library") {
+        return operation.payload == "1" ? "Save to library" : "Remove from library";
+    }
+    if (operation.kind == "subscription") {
+        return operation.payload == "1" ? "Subscribe to artist" : "Unsubscribe from artist";
+    }
     if (operation.kind == "playlist_create") {
         return "Create playlist \"" + operation.payload + "\"";
     }
@@ -47,6 +53,12 @@ std::string operationDetail(const RemoteOperationStatus& operation) {
     }
     if (operation.kind == "playlist_delete") {
         return "Playlist " + operation.targetId;
+    }
+    if (operation.kind == "library") {
+        return "Library item " + operation.targetId;
+    }
+    if (operation.kind == "subscription") {
+        return "Artist " + operation.targetId;
     }
     if (operation.kind == "like") {
         return "Track " + operation.targetId;

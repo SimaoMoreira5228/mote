@@ -607,6 +607,7 @@ __unsafe void App::loadMoreRemoteDetail() {
 
 void App::openRemotePlaylist(std::string playlistId, std::string playlistTitle) {
     detailRemoteKind = RemoteDetailKind::Playlist;
+    detailRemotePlaylistId.clear();
     detailValue = std::move(playlistId);
     detailTitle = std::move(playlistTitle);
     detailSubtitle = "YouTube Music playlist";
@@ -617,8 +618,14 @@ void App::openRemotePlaylist(std::string playlistId, std::string playlistTitle) 
     }
 }
 
-void App::openRemoteAlbum(std::string browseId, std::string title, std::string artist) {
+void App::openRemoteAlbum(
+    std::string browseId,
+    std::string playlistId,
+    std::string title,
+    std::string artist
+) {
     detailRemoteKind = RemoteDetailKind::Album;
+    detailRemotePlaylistId = std::move(playlistId);
     detailValue = std::move(browseId);
     detailTitle = std::move(title);
     detailSubtitle = artist.empty() ? "YouTube Music album" : "YouTube Music album · " + artist;
@@ -631,6 +638,7 @@ void App::openRemoteAlbum(std::string browseId, std::string title, std::string a
 
 void App::openRemoteArtist(std::string browseId, std::string name) {
     detailRemoteKind = RemoteDetailKind::Artist;
+    detailRemotePlaylistId.clear();
     detailValue = std::move(browseId);
     detailTitle = std::move(name);
     detailSubtitle = "YouTube Music artist";

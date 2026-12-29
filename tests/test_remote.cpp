@@ -1340,6 +1340,48 @@ MOTE_TEST(http_byte_source_preserves_bytes_across_buffer_boundary) {
     server.stop();
 }
 
+MOTE_TEST(ytmusic_client_library_and_subscription_mutations) {
+    LocalHttpServer server;
+    MOTE_REQUIRE(server.start([](const LocalHttpServer::Request& request) {
+        LocalHttpServer::Response response;
+        if (request.target.rfind("/youtubei/v1/", 0) == 0) {
+            response.body = "{}";
+        } else {
+            response.status = 404;
+        }
+        return response;
+    }));
+
+    HttpClient http(true);
+    YouTubeMusicConfig config;
+    config.baseUrl = server.baseUrl();
+    YouTubeMusicClient client(http, config, "token");
+
+    MOTE_REQUIRE(client.setPlaylistSaved("OLAK5uy_saved", true).has_value());
+    MOTE_REQUIRE(client.setPlaylistSaved("OLAK5uy_saved", false).has_value());
+    MOTE_REQUIRE(client.setArtistSubscribed("UCartist", true).has_value());
+    MOTE_REQUIRE(client.setArtistSubscribed("UCartist", false).has_value());
+    MOTE_CHECK(!client.setPlaylistSaved("", true).has_value());
+    MOTE_CHECK(!client.setArtistSubscribed("", true).has_value());
+
+    const auto requests = server.requests();
+    MOTE_REQUIRE(requests.size() == 4);
+    MOTE_CHECK(requests[0].target.rfind("/youtubei/v1/like/like", 0) == 0);
+    MOTE_CHECK(
+        requests[0].body.find("\"target\":{\"playlistId\":\"OLAK5uy_saved\"}") != std::string::npos
+    );
+    MOTE_CHECK(requests[1].target.rfind("/youtubei/v1/like/removelike", 0) == 0);
+    MOTE_CHECK(
+        requests[1].body.find("\"target\":{\"playlistId\":\"OLAK5uy_saved\"}") != std::string::npos
+    );
+    MOTE_CHECK(requests[2].target.rfind("/youtubei/v1/subscription/subscribe", 0) == 0);
+    MOTE_CHECK(requests[2].body.find("\"channelIds\":[\"UCartist\"]") != std::string::npos);
+    MOTE_CHECK(requests[3].target.rfind("/youtubei/v1/subscription/unsubscribe", 0) == 0);
+    MOTE_CHECK(requests[3].body.find("\"channelIds\":[\"UCartist\"]") != std::string::npos);
+
+    server.stop();
+}
+
 MOTE_TEST(ytmusic_client_explicit_mutations_and_history_gate) {
     LocalHttpServer server;
     MOTE_REQUIRE(server.start([&server](const LocalHttpServer::Request& request) {

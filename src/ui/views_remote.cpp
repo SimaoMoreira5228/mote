@@ -230,9 +230,15 @@ void App::drawRemoteSearchResults(Rect body) {
             if (remoteSearchFilter == RemoteSearchFilter::Albums) {
                 const auto& album = remoteSearchAlbums[static_cast<size_t>(index)];
                 auto browseId = album.browseId;
+                auto playlistId = album.playlistId;
                 auto albumTitle = album.title;
                 auto artist = album.artist;
-                openRemoteAlbum(std::move(browseId), std::move(albumTitle), std::move(artist));
+                openRemoteAlbum(
+                    std::move(browseId),
+                    std::move(playlistId),
+                    std::move(albumTitle),
+                    std::move(artist)
+                );
             } else if (remoteSearchFilter == RemoteSearchFilter::Artists) {
                 const auto& artist = remoteSearchArtists[static_cast<size_t>(index)];
                 auto browseId = artist.browseId;
@@ -345,9 +351,15 @@ void App::drawRemoteSavedAlbums(Rect area) {
             const uint64_t cardId = widgetId(kRemoteSavedAlbumGroup, index);
             if (ui.buttonBehavior(cardId, cardRect)) {
                 auto browseId = album.browseId;
+                auto playlistId = album.playlistId;
                 auto title = album.title;
                 auto artist = album.artist;
-                openRemoteAlbum(std::move(browseId), std::move(title), std::move(artist));
+                openRemoteAlbum(
+                    std::move(browseId),
+                    std::move(playlistId),
+                    std::move(title),
+                    std::move(artist)
+                );
             }
             ui.drawFocusRing(cardId, artRect);
         }
