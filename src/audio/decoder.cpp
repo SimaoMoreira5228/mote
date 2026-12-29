@@ -4,7 +4,7 @@
 #include "core/bytes.hpp"
 #include "core/file_stream.hpp"
 #if defined(MOTE_HAVE_CURL)
-#include "remote/range_source.hpp"
+#include "remote/http/range.hpp"
 #endif
 
 #include <miniaudio.h>

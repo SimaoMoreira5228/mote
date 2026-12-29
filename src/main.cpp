@@ -1,4 +1,4 @@
-#include "app/app.hpp"
+#include "app/mod.hpp"
 
 #include <cstdio>
 #include <cstdlib>

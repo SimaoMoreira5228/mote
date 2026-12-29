@@ -2,7 +2,7 @@
 
 #include "core/clock.hpp"
 #include "core/path.hpp"
-#include "library/library.hpp"
+#include "library/mod.hpp"
 #include "media/metadata.hpp"
 
 #include <chrono>

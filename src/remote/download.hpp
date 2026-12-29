@@ -1,8 +1,8 @@
 #pragma once
 
 #include "core/outcome.hpp"
-#include "remote/http_client.hpp"
-#include "remote/ytmusic.hpp"
+#include "remote/http/client.hpp"
+#include "remote/ytmusic/mod.hpp"
 
 #include <atomic>
 #include <memory>

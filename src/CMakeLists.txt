@@ -56,17 +56,17 @@ add_library(mote_lib STATIC
     media/artwork.cpp
     media/scanner.cpp
     library/database.cpp
-    library/query_sql.cpp
-    library/library_tracks.cpp
-    library/library_collections.cpp
-    app/app.cpp
-    app/app_actions.cpp
-    app/app_benchmark.cpp
-    app/app_download.cpp
-    app/app_events.cpp
-    app/app_remote.cpp
-    app/app_remote_browse.cpp
-    app/app_remote_edit.cpp
+    library/query.cpp
+    library/tracks.cpp
+    library/collections.cpp
+    app/mod.cpp
+    app/actions.cpp
+    app/benchmark.cpp
+    app/download.cpp
+    app/events.cpp
+    app/remote/mod.cpp
+    app/remote/browse.cpp
+    app/remote/edit.cpp
     app/paths.cpp
     app/worker.cpp
     platform/mpris.cpp
@@ -74,13 +74,13 @@ add_library(mote_lib STATIC
     ui/text.cpp
     ui/ui.cpp
     ui/draw.cpp
-    ui/artwork_cache.cpp
-    ui/views_shell.cpp
-    ui/views_library.cpp
-    ui/views_search.cpp
-    ui/views_remote.cpp
-    ui/views_remote_edit.cpp
-    ui/views_now_settings.cpp
+    ui/artwork/cache.cpp
+    ui/views/shell.cpp
+    ui/views/library.cpp
+    ui/views/search.cpp
+    ui/views/remote.cpp
+    ui/views/remote_edit.cpp
+    ui/views/now_settings.cpp
 )
 target_include_directories(mote_lib PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
@@ -108,21 +108,21 @@ target_link_libraries(mote_lib PUBLIC
 target_link_libraries(mote_lib PRIVATE mbedcrypto)
 if(TARGET mote_network)
     target_sources(mote_lib PRIVATE
-        remote/http_client.cpp
-        remote/range_source.cpp
+        remote/http/client.cpp
+        remote/http/range.cpp
         remote/credentials_platform.cpp
         remote/download.cpp
         remote/oauth.cpp
-        ui/remote_artwork.cpp
+        ui/artwork/remote.cpp
         remote/browser_signin.cpp
-        remote/ytmusic.cpp
-        remote/ytmusic_catalog_response.cpp
-        remote/ytmusic_player_response.cpp
-        remote/ytmusic_response.cpp
+        remote/ytmusic/client.cpp
+        remote/ytmusic/catalog.cpp
+        remote/ytmusic/player.cpp
+        remote/ytmusic/response.cpp
         remote/json.cpp
-        remote/account_service.cpp
-        remote/account_operations.cpp
-        remote/account_history.cpp
+        remote/account/mod.cpp
+        remote/account/operations.cpp
+        remote/account/history.cpp
     )
     target_link_libraries(mote_lib PUBLIC mote_network)
 endif()

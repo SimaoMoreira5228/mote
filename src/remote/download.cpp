@@ -5,7 +5,7 @@
 #include "core/path.hpp"
 #include "media/metadata.hpp"
 #include "media/ogg_opus_writer.hpp"
-#include "remote/range_source.hpp"
+#include "remote/http/range.hpp"
 
 #include <algorithm>
 #include <filesystem>

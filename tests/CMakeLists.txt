@@ -1,14 +1,14 @@
 add_executable(mote_tests
-    test_main.cpp
-    test_audio.cpp
-    test_playback.cpp
-    test_metadata.cpp
-    test_library.cpp
-    test_app.cpp
-    test_hardening.cpp
+    main.cpp
+    audio.cpp
+    playback.cpp
+    metadata.cpp
+    library.cpp
+    app.cpp
+    hardening.cpp
 )
 if(TARGET mote_network AND UNIX)
-    target_sources(mote_tests PRIVATE test_remote.cpp test_remote_account.cpp test_oauth.cpp test_browser_signin.cpp)
+    target_sources(mote_tests PRIVATE remote.cpp remote_account.cpp oauth.cpp browser_signin.cpp)
 endif()
 target_include_directories(mote_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(mote_tests SYSTEM PRIVATE
@@ -27,7 +27,7 @@ find_program(BUSCTL busctl)
 if(DBUS_RUN_SESSION AND BUSCTL)
     add_test(
         NAME mpris_integration
-        COMMAND ${DBUS_RUN_SESSION} -- sh ${CMAKE_CURRENT_SOURCE_DIR}/test_mpris.sh
+        COMMAND ${DBUS_RUN_SESSION} -- sh ${CMAKE_CURRENT_SOURCE_DIR}/mpris.sh
             $<TARGET_FILE:mote> ${CMAKE_CURRENT_SOURCE_DIR}/fixtures
     )
     set_tests_properties(mpris_integration PROPERTIES TIMEOUT 30)

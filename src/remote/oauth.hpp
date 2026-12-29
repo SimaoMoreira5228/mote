@@ -1,7 +1,7 @@
 #pragma once
 
 #include "core/outcome.hpp"
-#include "remote/http_client.hpp"
+#include "remote/http/client.hpp"
 
 #include <cstdint>
 #include <string>
