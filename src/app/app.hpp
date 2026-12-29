@@ -92,6 +92,13 @@ enum class View {
     Settings,
 };
 
+enum class RemoteDetailKind {
+    None,
+    Playlist,
+    Album,
+    Artist,
+};
+
 struct App {
   public:
     explicit App(AppOptions options);
@@ -120,21 +127,34 @@ struct App {
     __unsafe void signOutRemoteAccount();
     void handleOAuthStart(const Outcome<OAuthDeviceCode>& result);
     void handleOAuthPoll(const Outcome<OAuthPollResult>& result, const std::string& accountName);
+    void clearRemoteSearchResults();
+    void setRemoteSearchFilter(RemoteSearchFilter filter);
     void scheduleRemoteSearch();
     __unsafe void serviceRemoteSearch();
+    __unsafe void loadMoreRemoteSearch();
     __unsafe void refreshRemoteLiked();
     __unsafe void refreshRemotePlaylists();
     void refreshRemoteLibrary();
+    __unsafe void refreshRemoteSavedAlbums();
+    __unsafe void loadMoreRemoteSavedAlbums();
+    __unsafe void refreshRemoteSavedArtists();
+    __unsafe void loadMoreRemoteSavedArtists();
+    void setAlbumSourceRemote(bool remote);
+    void setArtistSourceRemote(bool remote);
     __unsafe static void
     remoteArtworkReady(void* context, std::string url, std::vector<uint8_t> rgba);
-    __unsafe void refreshRemotePlaylistTracks();
+    __unsafe void refreshRemoteDetail();
+    __unsafe void loadMoreRemoteDetail();
     void clearRemoteAccountState();
     void applyRemoteTracks(std::vector<RemoteTrack> tracks);
+    void appendRemoteTracks(std::vector<RemoteTrack> tracks);
     void clearRemoteTracks();
     void syncRemoteRowLikes();
     bool isRemoteLiked(const std::string& videoId) const;
     __unsafe void toggleRemoteLike(const std::string& videoId, bool liked);
     void openRemotePlaylist(std::string playlistId, std::string playlistTitle);
+    void openRemoteAlbum(std::string browseId, std::string title, std::string artist);
+    void openRemoteArtist(std::string browseId, std::string name);
     void playRemoteQueryRow(int64_t index);
     __unsafe void startRemoteRadio(const std::string& videoId);
     __unsafe void playRemoteQueueIndex(int64_t index, int64_t startPositionMs);
@@ -183,6 +203,12 @@ struct App {
     __unsafe void drawSettingsView(Rect area);
     __unsafe void
     drawTrackTable(Rect body, const TrackQuery& query, int64_t total, bool showAlbumColumn);
+    __unsafe void drawRemoteSearchFilters(float left, float right, float y);
+    __unsafe void drawRemoteSearchResults(Rect body);
+    __unsafe void drawRemoteSavedAlbums(Rect area);
+    __unsafe void drawRemoteSavedArtists(Rect area);
+    __unsafe void drawRemoteSourceToggle(Rect area, bool remote, bool albums);
+    __unsafe void drawRemoteLoadMoreButton(Rect body, bool loading);
     void drawStatusToast();
 
     static uint64_t widgetId(uint32_t group, int64_t index = 0, uint32_t sub = 0);
@@ -300,7 +326,25 @@ struct App {
     int64_t remotePlaybackGeneration = 0;
     std::string currentRemoteId;
     bool currentRemoteLiked = false;
-    bool detailRemotePlaylist = false;
+    RemoteDetailKind detailRemoteKind = RemoteDetailKind::None;
+    std::string remoteDetailContinuation;
+    RemoteSearchFilter remoteSearchFilter = RemoteSearchFilter::Songs;
+    std::vector<RemoteAlbum> remoteSearchAlbums;
+    std::vector<RemoteArtist> remoteSearchArtists;
+    std::vector<RemotePlaylist> remoteSearchPlaylists;
+    std::string remoteSearchContinuation;
+    std::vector<RemoteAlbum> remoteSavedAlbums;
+    std::string remoteSavedAlbumContinuation;
+    std::string remoteAlbumsError;
+    bool remoteAlbumsLoading = false;
+    uint64_t remoteAlbumGeneration = 0;
+    bool albumSourceRemote = false;
+    std::vector<RemoteArtist> remoteSavedArtists;
+    std::string remoteSavedArtistContinuation;
+    std::string remoteArtistsError;
+    bool remoteArtistsLoading = false;
+    uint64_t remoteArtistGeneration = 0;
+    bool artistSourceRemote = false;
     bool remoteListeningActive = false;
     bool remoteListeningPrivate = false;
     int64_t remoteListeningStartedAtMs = 0;

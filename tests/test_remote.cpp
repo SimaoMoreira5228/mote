@@ -210,6 +210,275 @@ constexpr char kLyricsResponse[] = R"JSON({
   }
 })JSON";
 
+constexpr char kAlbumSearchResponse[] = R"JSON({
+  "contents": {
+    "musicShelfRenderer": {
+      "contents": [
+        {
+          "musicResponsiveListItemRenderer": {
+            "flexColumns": [
+              {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Slow Harbour"}]}}},
+              {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [
+                {"text": "Album"},
+                {"text": " \u2022 "},
+                {"text": "Ines Valado", "navigationEndpoint": {"browseEndpoint": {"browseId": "UCartist1"}}},
+                {"text": " \u2022 "},
+                {"text": "2019"}
+              ]}}}
+            ],
+            "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [
+              {"url": "https://img.example/album-small.jpg"},
+              {"url": "https://img.example/album-large.jpg"}
+            ]}}},
+            "navigationEndpoint": {
+              "browseEndpoint": {
+                "browseId": "MPREb_album1",
+                "browseEndpointContextSupportedConfigs": {
+                  "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ALBUM"}
+                }
+              }
+            },
+            "menu": {"menuRenderer": {"items": [
+              {"menuNavigationItemRenderer": {"navigationEndpoint": {
+                "watchPlaylistEndpoint": {"playlistId": "OLAK5uy_album1"}
+              }}}
+            ]}}
+          }
+        }
+      ],
+      "continuations": [{"nextContinuationData": {"continuation": "album-next"}}]
+    }
+  }
+})JSON";
+
+constexpr char kArtistSearchResponse[] = R"JSON({
+  "contents": {
+    "musicShelfRenderer": {
+      "contents": [
+        {
+          "musicResponsiveListItemRenderer": {
+            "flexColumns": [
+              {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Ines Valado"}]}}},
+              {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "12.3K subscribers"}]}}}
+            ],
+            "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [
+              {"url": "https://img.example/artist.jpg"}
+            ]}}},
+            "navigationEndpoint": {
+              "browseEndpoint": {
+                "browseId": "UCartist1",
+                "browseEndpointContextSupportedConfigs": {
+                  "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ARTIST"}
+                }
+              }
+            }
+          }
+        }
+      ],
+      "continuations": [{"nextContinuationData": {"continuation": "artist-next"}}]
+    }
+  }
+})JSON";
+
+constexpr char kPlaylistSearchResponse[] = R"JSON({
+  "contents": {
+    "musicShelfRenderer": {
+      "contents": [
+        {
+          "musicResponsiveListItemRenderer": {
+            "flexColumns": [
+              {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{
+                "text": "Road trip",
+                "navigationEndpoint": {"browseEndpoint": {"browseId": "VLPL778"}}
+              }]}}},
+              {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [
+                {"text": "Playlist"}, {"text": " \u2022 "}, {"text": "25 songs"}
+              ]}}}
+            ],
+            "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [
+              {"url": "https://img.example/playlist.jpg"}
+            ]}}}
+          }
+        }
+      ],
+      "continuations": [{"nextContinuationData": {"continuation": "playlist-next"}}]
+    }
+  }
+})JSON";
+
+constexpr char kLibraryAlbumsResponse[] = R"JSON({
+  "contents": {
+    "singleColumnBrowseResultsRenderer": {
+      "tabs": [{
+        "tabRenderer": {
+          "content": {
+            "sectionListRenderer": {
+              "contents": [{
+                "gridRenderer": {
+                  "items": [
+                    {
+                      "musicTwoRowItemRenderer": {
+                        "title": {"runs": [{"text": "Slow Harbour"}]},
+                        "navigationEndpoint": {
+                          "browseEndpoint": {
+                            "browseId": "MPREb_saved1",
+                            "browseEndpointContextSupportedConfigs": {
+                              "browseEndpointContextMusicConfig": {
+                                "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                              }
+                            }
+                          }
+                        },
+                        "subtitle": {"runs": [
+                          {"text": "Album"}, {"text": " \u2022 "},
+                          {"text": "Ines Valado"}, {"text": " \u2022 "}, {"text": "2020"}
+                        ]},
+                        "thumbnailRenderer": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [
+                          {"url": "https://img.example/saved-album.jpg"}
+                        ]}}},
+                        "menu": {"menuRenderer": {"items": [
+                          {"menuNavigationItemRenderer": {"navigationEndpoint": {
+                            "watchPlaylistEndpoint": {"playlistId": "OLAK5uy_saved1"}
+                          }}}
+                        ]}}
+                      }
+                    }
+                  ],
+                  "continuations": [{"nextContinuationData": {"continuation": "saved-album-next"}}]
+                }
+              }]
+            }
+          }
+        }
+      }]
+    }
+  }
+})JSON";
+
+constexpr char kLibraryArtistsResponse[] = R"JSON({
+  "contents": {
+    "singleColumnBrowseResultsRenderer": {
+      "tabs": [{
+        "tabRenderer": {
+          "content": {
+            "sectionListRenderer": {
+              "contents": [{
+                "musicShelfRenderer": {
+                  "contents": [
+                    {
+                      "musicResponsiveListItemRenderer": {
+                        "flexColumns": [
+                          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Oda Lindberg"}]}}},
+                          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "5K subscribers"}]}}}
+                        ],
+                        "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [
+                          {"url": "https://img.example/saved-artist.jpg"}
+                        ]}}},
+                        "navigationEndpoint": {
+                          "browseEndpoint": {
+                            "browseId": "UCartist2",
+                            "browseEndpointContextSupportedConfigs": {
+                              "browseEndpointContextMusicConfig": {
+                                "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "continuations": [{
+                    "nextContinuationData": {"continuation": "saved-artist-next"}
+                  }]
+                }
+              }]
+            }
+          }
+        }
+      }]
+    }
+  }
+})JSON";
+
+constexpr char kAlbumTracksResponse[] = R"JSON({
+  "contents": {
+    "twoColumnBrowseResultsRenderer": {
+      "secondaryContents": {
+        "sectionListRenderer": {
+          "contents": [{
+            "musicShelfRenderer": {
+              "contents": [
+                {
+                  "musicResponsiveListItemRenderer": {
+                    "playlistItemData": {"videoId": "alb1"},
+                    "flexColumns": [
+                      {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Harbour Lights"}]}}},
+                      {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Ines Valado"}]}}},
+                      {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "1M plays"}]}}}
+                    ],
+                    "fixedColumns": [
+                      {"musicResponsiveListItemFixedColumnRenderer": {"text": {"runs": [{"text": "3:00"}]}}}
+                    ]
+                  }
+                },
+                {
+                  "musicResponsiveListItemRenderer": {
+                    "playlistItemData": {"videoId": "alb2"},
+                    "flexColumns": [
+                      {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Quiet Pier"}]}}},
+                      {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Ines Valado"}]}}}
+                    ],
+                    "fixedColumns": [
+                      {"musicResponsiveListItemFixedColumnRenderer": {"text": {"runs": [{"text": "4:05"}]}}}
+                    ]
+                  }
+                }
+              ]
+            }
+          }]
+        }
+      }
+    }
+  }
+})JSON";
+
+constexpr char kArtistTracksResponse[] = R"JSON({
+  "contents": {
+    "singleColumnBrowseResultsRenderer": {
+      "tabs": [{
+        "tabRenderer": {
+          "content": {
+            "sectionListRenderer": {
+              "contents": [{
+                "musicShelfRenderer": {
+                  "contents": [
+                    {
+                      "musicResponsiveListItemRenderer": {
+                        "playlistItemData": {"videoId": "art1"},
+                        "flexColumns": [
+                          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Mesmerizer"}]}}},
+                          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [
+                            {"text": "Ines Valado"}, {"text": ", "}, {"text": "Oda Lindberg"}
+                          ]}}},
+                          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "243M plays"}]}}},
+                          {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{
+                            "text": "Slow Harbour",
+                            "navigationEndpoint": {"browseEndpoint": {"browseId": "MPREb_record"}}
+                          }]}}}
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }]
+            }
+          }
+        }
+      }]
+    }
+  }
+})JSON";
+
 __unsafe std::string headerValue(const LocalHttpServer::Request& request, const char* name) {
     const auto found = request.headers.find(name);
     return found == request.headers.end() ? std::string() : found->second;
@@ -332,18 +601,19 @@ MOTE_TEST(ytmusic_client_search_library_and_account) {
     config.clientVersion = "1.20260101.00.00";
     YouTubeMusicClient client(http, config, "secret-token");
 
-    auto search = client.searchTracks("lanterns", 10);
+    auto search = client.search("lanterns", RemoteSearchFilter::Songs);
     MOTE_REQUIRE(search.has_value());
-    MOTE_REQUIRE(search->size() == 2);
-    MOTE_CHECK_EQ((*search)[0].id, std::string("vid1"));
-    MOTE_CHECK_EQ((*search)[0].title, std::string("Lanterns Out"));
-    MOTE_CHECK_EQ((*search)[0].artist, std::string("Ines Valado"));
-    MOTE_CHECK_EQ((*search)[0].album, std::string("Slow Harbour"));
-    MOTE_CHECK_EQ((*search)[0].durationMs, int64_t(248000));
-    MOTE_CHECK_EQ((*search)[0].thumbnailUrl, std::string("https://img.example/large.jpg"));
-    MOTE_CHECK_EQ((*search)[1].title, std::string("Paper Moons"));
-    MOTE_CHECK_EQ((*search)[1].artist, std::string("Oda Lindberg"));
-    MOTE_CHECK_EQ((*search)[1].durationMs, int64_t(201000));
+    MOTE_REQUIRE(search->tracks.size() == 2);
+    MOTE_CHECK_EQ(search->tracks[0].id, std::string("vid1"));
+    MOTE_CHECK_EQ(search->tracks[0].title, std::string("Lanterns Out"));
+    MOTE_CHECK_EQ(search->tracks[0].artist, std::string("Ines Valado"));
+    MOTE_CHECK_EQ(search->tracks[0].album, std::string("Slow Harbour"));
+    MOTE_CHECK_EQ(search->tracks[0].durationMs, int64_t(248000));
+    MOTE_CHECK_EQ(search->tracks[0].thumbnailUrl, std::string("https://img.example/large.jpg"));
+    MOTE_CHECK_EQ(search->tracks[1].title, std::string("Paper Moons"));
+    MOTE_CHECK_EQ(search->tracks[1].artist, std::string("Oda Lindberg"));
+    MOTE_CHECK_EQ(search->tracks[1].durationMs, int64_t(201000));
+    MOTE_CHECK_EQ(search->continuation, std::string("next-token"));
 
     auto liked = client.likedTracks();
     MOTE_REQUIRE(liked.has_value());
@@ -453,6 +723,144 @@ MOTE_TEST(ytmusic_client_watch_radio_and_lyrics) {
     for (const auto& request : requests) {
         MOTE_CHECK_EQ(headerValue(request, "authorization"), std::string("Bearer secret-token"));
     }
+
+    server.stop();
+}
+
+MOTE_TEST(ytmusic_client_catalog_filters_library_and_detail) {
+    LocalHttpServer server;
+    MOTE_REQUIRE(server.start([](const LocalHttpServer::Request& request) {
+        LocalHttpServer::Response response;
+        if (request.target.rfind("/youtubei/v1/search", 0) == 0) {
+            if (request.body.find("EgWKAQIYAWoMEA4QChADEAQQCRAF") != std::string::npos) {
+                response.body = kAlbumSearchResponse;
+            } else if (request.body.find("EgWKAQIgAWoMEA4QChADEAQQCRAF") != std::string::npos) {
+                response.body = kArtistSearchResponse;
+            } else if (request.body.find("EgWKAQIoAWoMEA4QChADEAQQCRAF") != std::string::npos) {
+                response.body = kPlaylistSearchResponse;
+            } else {
+                response.body = kSearchResponse;
+            }
+        } else if (request.target.rfind("/youtubei/v1/browse", 0) == 0) {
+            if (request.body.find("FEmusic_liked_albums") != std::string::npos) {
+                response.body = kLibraryAlbumsResponse;
+            } else if (request.body.find("FEmusic_library_corpus_artists") != std::string::npos) {
+                response.body = kLibraryArtistsResponse;
+            } else if (request.body.find("MPREb_album1") != std::string::npos) {
+                response.body = kAlbumTracksResponse;
+            } else if (request.body.find("UCartist1") != std::string::npos) {
+                response.body = kArtistTracksResponse;
+            } else if (request.body.find("VLPL778") != std::string::npos) {
+                response.body = kSearchResponse;
+            } else {
+                response.status = 400;
+            }
+        } else {
+            response.status = 404;
+        }
+        return response;
+    }));
+
+    HttpClient http(true);
+    YouTubeMusicConfig config;
+    config.baseUrl = server.baseUrl();
+    YouTubeMusicClient client(http, config, "secret-token");
+
+    auto albumSearch = client.search("slow", RemoteSearchFilter::Albums);
+    MOTE_REQUIRE(albumSearch.has_value());
+    MOTE_REQUIRE(albumSearch->albums.size() == 1);
+    const auto& album = albumSearch->albums[0];
+    MOTE_CHECK_EQ(album.browseId, std::string("MPREb_album1"));
+    MOTE_CHECK_EQ(album.playlistId, std::string("OLAK5uy_album1"));
+    MOTE_CHECK_EQ(album.title, std::string("Slow Harbour"));
+    MOTE_CHECK_EQ(album.artist, std::string("Ines Valado"));
+    MOTE_CHECK_EQ(album.year, std::string("2019"));
+    MOTE_CHECK_EQ(album.thumbnailUrl, std::string("https://img.example/album-large.jpg"));
+    MOTE_CHECK_EQ(albumSearch->continuation, std::string("album-next"));
+
+    auto albumMore = client.search("slow", RemoteSearchFilter::Albums, "album-next");
+    MOTE_REQUIRE(albumMore.has_value());
+    MOTE_CHECK_EQ(albumMore->albums.size(), size_t(1));
+    const auto albumMoreRequest = server.requests().back();
+    MOTE_CHECK(albumMoreRequest.target.find("ctoken=album-next") != std::string::npos);
+    MOTE_CHECK(albumMoreRequest.target.find("continuation=album-next") != std::string::npos);
+
+    auto artistSearch = client.search("ines", RemoteSearchFilter::Artists);
+    MOTE_REQUIRE(artistSearch.has_value());
+    MOTE_REQUIRE(artistSearch->artists.size() == 1);
+    MOTE_CHECK_EQ(artistSearch->artists[0].browseId, std::string("UCartist1"));
+    MOTE_CHECK_EQ(artistSearch->artists[0].name, std::string("Ines Valado"));
+    MOTE_CHECK_EQ(artistSearch->artists[0].subtitle, std::string("12.3K subscribers"));
+    MOTE_CHECK_EQ(
+        artistSearch->artists[0].thumbnailUrl,
+        std::string("https://img.example/artist.jpg")
+    );
+    MOTE_CHECK_EQ(artistSearch->continuation, std::string("artist-next"));
+
+    auto playlistSearch = client.search("road", RemoteSearchFilter::Playlists);
+    MOTE_REQUIRE(playlistSearch.has_value());
+    MOTE_REQUIRE(playlistSearch->playlists.size() == 1);
+    MOTE_CHECK_EQ(playlistSearch->playlists[0].id, std::string("PL778"));
+    MOTE_CHECK_EQ(playlistSearch->playlists[0].title, std::string("Road trip"));
+    MOTE_CHECK_EQ(playlistSearch->playlists[0].description, std::string("Playlist • 25 songs"));
+    MOTE_CHECK_EQ(
+        playlistSearch->playlists[0].thumbnailUrl,
+        std::string("https://img.example/playlist.jpg")
+    );
+    MOTE_CHECK_EQ(playlistSearch->continuation, std::string("playlist-next"));
+
+    auto savedAlbums = client.libraryAlbums();
+    MOTE_REQUIRE(savedAlbums.has_value());
+    MOTE_REQUIRE(savedAlbums->albums.size() == 1);
+    MOTE_CHECK_EQ(savedAlbums->albums[0].browseId, std::string("MPREb_saved1"));
+    MOTE_CHECK_EQ(savedAlbums->albums[0].playlistId, std::string("OLAK5uy_saved1"));
+    MOTE_CHECK_EQ(savedAlbums->albums[0].title, std::string("Slow Harbour"));
+    MOTE_CHECK_EQ(savedAlbums->albums[0].artist, std::string("Ines Valado"));
+    MOTE_CHECK_EQ(savedAlbums->albums[0].year, std::string("2020"));
+    MOTE_CHECK_EQ(
+        savedAlbums->albums[0].thumbnailUrl,
+        std::string("https://img.example/saved-album.jpg")
+    );
+    MOTE_CHECK_EQ(savedAlbums->continuation, std::string("saved-album-next"));
+    auto savedAlbumMore = client.libraryAlbums("saved-album-next");
+    MOTE_REQUIRE(savedAlbumMore.has_value());
+    MOTE_CHECK(
+        server.requests().back().target.find("ctoken=saved-album-next") != std::string::npos
+    );
+
+    auto savedArtists = client.libraryArtists();
+    MOTE_REQUIRE(savedArtists.has_value());
+    MOTE_REQUIRE(savedArtists->artists.size() == 1);
+    MOTE_CHECK_EQ(savedArtists->artists[0].browseId, std::string("UCartist2"));
+    MOTE_CHECK_EQ(savedArtists->artists[0].name, std::string("Oda Lindberg"));
+    MOTE_CHECK_EQ(savedArtists->artists[0].subtitle, std::string("5K subscribers"));
+    MOTE_CHECK_EQ(savedArtists->continuation, std::string("saved-artist-next"));
+
+    auto albumTracks = client.albumTracks("MPREb_album1");
+    MOTE_REQUIRE(albumTracks.has_value());
+    MOTE_REQUIRE(albumTracks->tracks.size() == 2);
+    MOTE_CHECK_EQ(albumTracks->tracks[0].id, std::string("alb1"));
+    MOTE_CHECK_EQ(albumTracks->tracks[0].title, std::string("Harbour Lights"));
+    MOTE_CHECK_EQ(albumTracks->tracks[0].artist, std::string("Ines Valado"));
+    MOTE_CHECK_EQ(albumTracks->tracks[0].durationMs, int64_t(180000));
+    MOTE_CHECK_EQ(albumTracks->tracks[1].title, std::string("Quiet Pier"));
+    MOTE_CHECK_EQ(albumTracks->tracks[1].durationMs, int64_t(245000));
+
+    auto artistTracks = client.artistTracks("UCartist1");
+    MOTE_REQUIRE(artistTracks.has_value());
+    MOTE_REQUIRE(artistTracks->tracks.size() == 1);
+    MOTE_CHECK_EQ(artistTracks->tracks[0].id, std::string("art1"));
+    MOTE_CHECK_EQ(artistTracks->tracks[0].title, std::string("Mesmerizer"));
+    MOTE_CHECK_EQ(artistTracks->tracks[0].artist, std::string("Ines Valado, Oda Lindberg"));
+    MOTE_CHECK_EQ(artistTracks->tracks[0].album, std::string("Slow Harbour"));
+
+    auto playlistPage = client.playlistTracks("PL778", "play-next");
+    MOTE_REQUIRE(playlistPage.has_value());
+    MOTE_CHECK_EQ(playlistPage->tracks.size(), size_t(2));
+    MOTE_CHECK(server.requests().back().target.find("ctoken=play-next") != std::string::npos);
+    const auto requestCount = server.requests().size();
+    MOTE_CHECK(!client.search("slow", RemoteSearchFilter::Albums, "bad token").has_value());
+    MOTE_CHECK_EQ(server.requests().size(), requestCount);
 
     server.stop();
 }
@@ -652,13 +1060,16 @@ MOTE_TEST(ytmusic_parses_split_artist_rows_and_nested_thumbnail) {
     config.baseUrl = server.baseUrl();
     config.streamBaseUrl = server.baseUrl();
     YouTubeMusicClient client(http, config, "token");
-    auto tracks = client.searchTracks("get lucky", 5);
-    MOTE_REQUIRE(tracks.has_value());
-    MOTE_REQUIRE(tracks->size() == 1);
-    MOTE_CHECK_EQ((*tracks)[0].artist, std::string("Daft Punk, Pharrell Williams & Nile Rodgers"));
-    MOTE_CHECK_EQ((*tracks)[0].album, std::string("Random Access Memories"));
-    MOTE_CHECK_EQ((*tracks)[0].durationMs, int64_t(370000));
-    MOTE_CHECK_EQ((*tracks)[0].thumbnailUrl, std::string("https://img.example/large.jpg"));
+    auto search = client.search("get lucky", RemoteSearchFilter::Songs);
+    MOTE_REQUIRE(search.has_value());
+    MOTE_REQUIRE(search->tracks.size() == 1);
+    MOTE_CHECK_EQ(
+        search->tracks[0].artist,
+        std::string("Daft Punk, Pharrell Williams & Nile Rodgers")
+    );
+    MOTE_CHECK_EQ(search->tracks[0].album, std::string("Random Access Memories"));
+    MOTE_CHECK_EQ(search->tracks[0].durationMs, int64_t(370000));
+    MOTE_CHECK_EQ(search->tracks[0].thumbnailUrl, std::string("https://img.example/large.jpg"));
 
     const auto requests = server.requests();
     MOTE_REQUIRE(requests.size() == 1);
@@ -1022,11 +1433,11 @@ MOTE_TEST(ytmusic_client_reports_http_and_json_failures) {
     config.baseUrl = server.baseUrl();
     YouTubeMusicClient client(http, config, "token");
 
-    MOTE_CHECK(!client.searchTracks("badjson", 5).has_value());
-    MOTE_CHECK(!client.searchTracks("servererror", 5).has_value());
-    auto empty = client.searchTracks("empty", 5);
+    MOTE_CHECK(!client.search("badjson", RemoteSearchFilter::Songs).has_value());
+    MOTE_CHECK(!client.search("servererror", RemoteSearchFilter::Songs).has_value());
+    auto empty = client.search("empty", RemoteSearchFilter::Songs);
     MOTE_REQUIRE(empty.has_value());
-    MOTE_CHECK(empty->empty());
+    MOTE_CHECK(empty->tracks.empty());
 
     server.stop();
 }

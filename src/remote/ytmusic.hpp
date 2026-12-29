@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace mote {
@@ -24,7 +25,31 @@ struct RemotePlaylist {
     std::string id;
     std::string title;
     std::string description;
+    std::string thumbnailUrl;
     int trackCount = 0;
+};
+
+struct RemoteAlbum {
+    std::string browseId;
+    std::string playlistId;
+    std::string title;
+    std::string artist;
+    std::string year;
+    std::string thumbnailUrl;
+};
+
+struct RemoteArtist {
+    std::string browseId;
+    std::string name;
+    std::string subtitle;
+    std::string thumbnailUrl;
+};
+
+enum class RemoteSearchFilter {
+    Songs,
+    Albums,
+    Artists,
+    Playlists,
 };
 
 struct RemotePage {
@@ -33,6 +58,24 @@ struct RemotePage {
 };
 
 struct RemotePlaylistPage {
+    std::vector<RemotePlaylist> playlists;
+    std::string continuation;
+};
+
+struct RemoteAlbumList {
+    std::vector<RemoteAlbum> albums;
+    std::string continuation;
+};
+
+struct RemoteArtistList {
+    std::vector<RemoteArtist> artists;
+    std::string continuation;
+};
+
+struct RemoteSearchPage {
+    std::vector<RemoteTrack> tracks;
+    std::vector<RemoteAlbum> albums;
+    std::vector<RemoteArtist> artists;
     std::vector<RemotePlaylist> playlists;
     std::string continuation;
 };
@@ -90,10 +133,16 @@ class YouTubeMusicClient {
 
     const YouTubeMusicCapabilities& capabilities() const;
 
-    Outcome<std::vector<RemoteTrack>> searchTracks(const std::string& query, int limit = 20);
+    Outcome<RemoteSearchPage>
+    search(const std::string& query, RemoteSearchFilter filter, std::string_view continuation = {});
+    Outcome<RemoteAlbumList> libraryAlbums(std::string_view continuation = {});
+    Outcome<RemoteArtistList> libraryArtists(std::string_view continuation = {});
     Outcome<RemotePage> likedTracks(int limit = 100);
     Outcome<RemotePlaylistPage> playlists();
-    Outcome<RemotePage> playlistTracks(const std::string& playlistId);
+    Outcome<RemotePage>
+    playlistTracks(const std::string& playlistId, std::string_view continuation = {});
+    Outcome<RemotePage> albumTracks(const std::string& browseId);
+    Outcome<RemotePage> artistTracks(const std::string& channelId);
     Outcome<RemoteWatchPlaylist> watchPlaylist(const std::string& videoId, bool radio = false);
     Outcome<std::string> lyrics(const std::string& browseId);
     Outcome<std::string> lyricsForVideo(const std::string& videoId);
@@ -113,7 +162,11 @@ class YouTubeMusicClient {
   private:
     using BodyBuilder = std::function<void(JsonWriter& writer, JsonNode root)>;
 
-    Outcome<HttpResponse> post(const std::string& endpoint, const BodyBuilder& builder) const;
+    Outcome<HttpResponse> post(
+        const std::string& endpoint,
+        const BodyBuilder& builder,
+        std::string_view continuation = {}
+    ) const;
     Outcome<HttpResponse> postVisionos(
         const std::string& endpoint,
         const std::string& visitorData,

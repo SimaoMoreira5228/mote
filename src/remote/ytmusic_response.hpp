@@ -9,8 +9,10 @@
 
 namespace mote {
 
-Outcome<std::vector<RemoteTrack>>
-parseSearchTracksResponse(const HttpResponse& response, int limit);
+Outcome<RemoteSearchPage>
+parseSearchResponse(const HttpResponse& response, RemoteSearchFilter filter);
+Outcome<RemoteAlbumList> parseAlbumListResponse(const HttpResponse& response);
+Outcome<RemoteArtistList> parseArtistListResponse(const HttpResponse& response);
 Outcome<RemotePage> parseTracksPage(const HttpResponse& response, int limit);
 Outcome<RemotePlaylistPage> parsePlaylistsResponse(const HttpResponse& response);
 Outcome<RemoteWatchPlaylist> parseWatchPlaylistResponse(const HttpResponse& response);

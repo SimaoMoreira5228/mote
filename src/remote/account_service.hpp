@@ -11,6 +11,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace mote {
@@ -85,12 +86,26 @@ class RemoteAccountService {
     const YouTubeMusicCapabilities& capabilities() const;
 
     Outcome<RemoteAccount> fetchAccount(RemoteAccountDeps deps);
-    Outcome<std::vector<RemoteTrack>>
-    searchTracks(RemoteAccountDeps deps, const std::string& query, int limit = 20);
+    Outcome<RemoteSearchPage> search(
+        RemoteAccountDeps deps,
+        const std::string& query,
+        RemoteSearchFilter filter,
+        std::string_view continuation = {}
+    );
+    Outcome<RemoteAlbumList>
+    libraryAlbums(RemoteAccountDeps deps, std::string_view continuation = {});
+    Outcome<RemoteArtistList>
+    libraryArtists(RemoteAccountDeps deps, std::string_view continuation = {});
     Outcome<RemotePage> likedTracks(RemoteAccountDeps deps, int limit = 100);
     Outcome<RemotePlaylistPage> playlists(RemoteAccountDeps deps);
-    Outcome<RemotePage>
-    playlistTracks(RemoteAccountDeps deps, const std::string& playlistId, int limit = 200);
+    Outcome<RemotePage> playlistTracks(
+        RemoteAccountDeps deps,
+        const std::string& playlistId,
+        int limit = 200,
+        std::string_view continuation = {}
+    );
+    Outcome<RemotePage> albumTracks(RemoteAccountDeps deps, const std::string& browseId);
+    Outcome<RemotePage> artistTracks(RemoteAccountDeps deps, const std::string& channelId);
     Outcome<RemoteWatchPlaylist>
     watchPlaylist(RemoteAccountDeps deps, const std::string& videoId, bool radio = false);
     Outcome<std::string> lyricsForVideo(RemoteAccountDeps deps, const std::string& videoId);

@@ -268,8 +268,8 @@ void App::drawSidebar(Rect area) {
                 break;
             }
             const Rect button{left, y, width, 36.0f};
-            const bool active =
-                view == View::PlaylistDetail && detailRemotePlaylist && detailValue == playlist.id;
+            const bool active = view == View::PlaylistDetail &&
+                detailRemoteKind == RemoteDetailKind::Playlist && detailValue == playlist.id;
             const bool hovered = button.contains(ui.input.mouseX, ui.input.mouseY);
             if (hovered) {
                 ui.renderer().fillRoundedRect(button, 6.0f, theme.panel);
@@ -392,9 +392,8 @@ void App::drawFooter(Rect area) {
     const bool showShuffle = area.w > 560.0f;
     const bool showRepeat = area.w > 560.0f;
     const float controlGap = 4.0f;
-    const float controlsWidth =
-        (showShuffle ? 44.0f + controlGap : 0.0f) + 44.0f + controlGap + 48.0f + controlGap +
-        44.0f + (showRepeat ? controlGap + 44.0f : 0.0f);
+    const float controlsWidth = (showShuffle ? 44.0f + controlGap : 0.0f) + 44.0f + controlGap +
+        48.0f + controlGap + 44.0f + (showRepeat ? controlGap + 44.0f : 0.0f);
     const float controlsStart = area.x + (area.w - controlsWidth) * 0.5f;
     const float controlTop = centerY - 22.0f;
     const float playTop = centerY - 24.0f;
@@ -520,7 +519,8 @@ void App::drawFooter(Rect area) {
         ui.drawFocusRing(widgetId(kFooterGroup, kFooterLike), likeRect);
     }
 
-    if (showShuffle && footerIconButton(
+    if (showShuffle &&
+        footerIconButton(
             ui,
             theme,
             widgetId(kFooterGroup, kFooterShuffle),
@@ -575,7 +575,8 @@ void App::drawFooter(Rect area) {
         )) {
         nextTrack();
     }
-    if (showRepeat && footerIconButton(
+    if (showRepeat &&
+        footerIconButton(
             ui,
             theme,
             widgetId(kFooterGroup, kFooterRepeat),
@@ -688,18 +689,8 @@ void App::drawCompactPlayer(Rect area) {
     const float controlsLeft = contentRight - controlsWidth;
     const float textWidth = std::max(0.0f, controlsLeft - contentLeft - buttonGap);
     const Rect prevRect{controlsLeft, blockTop, buttonSize, buttonSize};
-    const Rect playRect{
-        prevRect.right() + buttonGap,
-        blockTop,
-        buttonSize,
-        buttonSize
-    };
-    const Rect nextRect{
-        playRect.right() + buttonGap,
-        blockTop,
-        buttonSize,
-        buttonSize
-    };
+    const Rect playRect{prevRect.right() + buttonGap, blockTop, buttonSize, buttonSize};
+    const Rect nextRect{playRect.right() + buttonGap, blockTop, buttonSize, buttonSize};
 
     if (textWidth > 0.0f) {
         if (currentItem.has_value()) {
@@ -815,19 +806,13 @@ void App::drawCompactPlayer(Rect area) {
     }
     const float shownFraction = pointerDraggingSeek ? pendingSeekValue / 1000.0f : fraction;
     const float clampedFraction = std::clamp(shownFraction, 0.0f, 1.0f);
-    ui.renderer().fillRect(
-        Rect{sliderLeft, rowCenterY - 1.0f, sliderWidth, 2.0f},
-        theme.line
-    );
+    ui.renderer().fillRect(Rect{sliderLeft, rowCenterY - 1.0f, sliderWidth, 2.0f}, theme.line);
     ui.renderer().fillRect(
         Rect{sliderLeft, rowCenterY - 1.0f, sliderWidth * clampedFraction, 2.0f},
         theme.ink
     );
     const float knobX = sliderLeft + sliderWidth * clampedFraction;
-    ui.renderer().fillCircle(
-        Rect{knobX - 6.0f, rowCenterY - 6.0f, 12.0f, 12.0f},
-        theme.dot
-    );
+    ui.renderer().fillCircle(Rect{knobX - 6.0f, rowCenterY - 6.0f, 12.0f, 12.0f}, theme.dot);
 }
 
 }

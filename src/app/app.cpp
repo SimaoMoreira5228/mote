@@ -494,9 +494,19 @@ int64_t App::currentViewTotal() const {
         return viewTotal;
     }
     if (view == View::Albums) {
+#if defined(MOTE_HAVE_CURL)
+        if (accountSignedIn && albumSourceRemote) {
+            return static_cast<int64_t>(remoteSavedAlbums.size());
+        }
+#endif
         return albumTotal;
     }
     if (view == View::Artists) {
+#if defined(MOTE_HAVE_CURL)
+        if (accountSignedIn && artistSourceRemote) {
+            return static_cast<int64_t>(remoteSavedArtists.size());
+        }
+#endif
         return artistTotal;
     }
     if (view == View::NowPlaying) {
@@ -531,7 +541,7 @@ void App::refreshCurrentView() {
             remoteSearchScheduled = false;
             remoteLoading = false;
             remoteError.clear();
-            clearRemoteTracks();
+            clearRemoteSearchResults();
         } else {
             scheduleRemoteSearch();
         }
@@ -551,18 +561,37 @@ void App::refreshCurrentView() {
         dirty = true;
         return;
     }
-    if (accountSignedIn && view == View::PlaylistDetail && detailRemotePlaylist) {
+    if (accountSignedIn && detailRemoteKind != RemoteDetailKind::None &&
+        (view == View::PlaylistDetail || view == View::AlbumDetail || view == View::ArtistDetail)) {
         remoteListActive = true;
         activeQuery = queryForCurrentView();
-        refreshRemotePlaylistTracks();
+        refreshRemoteDetail();
+        refreshPlaylists();
+        refreshScanFolders();
+        dirty = true;
+        return;
+    }
+    if (accountSignedIn && view == View::Albums && albumSourceRemote) {
+        remoteListActive = false;
+        clearRemoteTracks();
+        refreshRemoteSavedAlbums();
+        refreshPlaylists();
+        refreshScanFolders();
+        dirty = true;
+        return;
+    }
+    if (accountSignedIn && view == View::Artists && artistSourceRemote) {
+        remoteListActive = false;
+        clearRemoteTracks();
+        refreshRemoteSavedArtists();
         refreshPlaylists();
         refreshScanFolders();
         dirty = true;
         return;
     }
     remoteListActive = false;
-    if (view != View::PlaylistDetail) {
-        detailRemotePlaylist = false;
+    if (view != View::PlaylistDetail && view != View::AlbumDetail && view != View::ArtistDetail) {
+        detailRemoteKind = RemoteDetailKind::None;
     }
     clearRemoteTracks();
 #endif
@@ -609,7 +638,7 @@ void App::setView(View newView) {
 }
 
 void App::openAlbum(const std::string& album, const std::string& artist) {
-    detailRemotePlaylist = false;
+    detailRemoteKind = RemoteDetailKind::None;
     detailValue = album;
     detailValue2 = artist;
     detailTitle = album;
@@ -622,7 +651,7 @@ void App::openAlbum(const std::string& album, const std::string& artist) {
 }
 
 void App::openArtist(const std::string& artist) {
-    detailRemotePlaylist = false;
+    detailRemoteKind = RemoteDetailKind::None;
     detailValue = artist;
     detailValue2.clear();
     detailTitle = artist;
@@ -635,7 +664,7 @@ void App::openArtist(const std::string& artist) {
 }
 
 void App::openPlaylist(PlaylistId id) {
-    detailRemotePlaylist = false;
+    detailRemoteKind = RemoteDetailKind::None;
     detailPlaylistId = id;
     detailValue.clear();
     detailValue2.clear();

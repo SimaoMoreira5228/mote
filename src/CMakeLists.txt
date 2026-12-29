@@ -64,6 +64,7 @@ add_library(mote_lib STATIC
     app/app_download.cpp
     app/app_events.cpp
     app/app_remote.cpp
+    app/app_remote_browse.cpp
     app/paths.cpp
     app/worker.cpp
     platform/mpris.cpp
@@ -74,6 +75,7 @@ add_library(mote_lib STATIC
     ui/artwork_cache.cpp
     ui/views_shell.cpp
     ui/views_library.cpp
+    ui/views_remote.cpp
     ui/views_now_settings.cpp
 )
 target_include_directories(mote_lib PUBLIC
@@ -110,6 +112,8 @@ if(TARGET mote_network)
         ui/remote_artwork.cpp
         remote/browser_signin.cpp
         remote/ytmusic.cpp
+        remote/ytmusic_catalog_response.cpp
+        remote/ytmusic_player_response.cpp
         remote/ytmusic_response.cpp
         remote/json.cpp
         remote/account_service.cpp

@@ -39,6 +39,35 @@ std::string urlEncode(std::string_view value) {
     return output;
 }
 
+bool validContinuationToken(std::string_view token) {
+    if (token.empty() || token.size() > 4096) {
+        return false;
+    }
+    for (const auto raw : token) {
+        const auto character = static_cast<unsigned char>(raw);
+        if (std::isalnum(character) || character == '-' || character == '_' || character == '.' ||
+            character == '%' || character == '=' || character == '+' || character == '/') {
+            continue;
+        }
+        return false;
+    }
+    return true;
+}
+
+std::string searchFilterParams(RemoteSearchFilter filter) {
+    switch (filter) {
+    case RemoteSearchFilter::Songs:
+        return "EgWKAQIIAWoMEA4QChADEAQQCRAF";
+    case RemoteSearchFilter::Albums:
+        return "EgWKAQIYAWoMEA4QChADEAQQCRAF";
+    case RemoteSearchFilter::Artists:
+        return "EgWKAQIgAWoMEA4QChADEAQQCRAF";
+    case RemoteSearchFilter::Playlists:
+        return "EgWKAQIoAWoMEA4QChADEAQQCRAF";
+    }
+    return "EgWKAQIIAWoMEA4QChADEAQQCRAF";
+}
+
 std::string trimTrailingSlash(std::string value) {
     while (!value.empty() && value.back() == '/') {
         value.pop_back();
@@ -254,8 +283,14 @@ void YouTubeMusicClient::applyAuthHeaders(HttpRequest& request) const {
     }
 }
 
-Outcome<HttpResponse>
-YouTubeMusicClient::post(const std::string& endpoint, const BodyBuilder& builder) const {
+Outcome<HttpResponse> YouTubeMusicClient::post(
+    const std::string& endpoint,
+    const BodyBuilder& builder,
+    std::string_view continuation
+) const {
+    if (!continuation.empty() && !validContinuationToken(continuation)) {
+        return failure("invalid continuation token");
+    }
     auto bodyResult = serializeBody(builder);
     if (!bodyResult.has_value()) {
         return std::unexpected(bodyResult.error());
@@ -265,6 +300,12 @@ YouTubeMusicClient::post(const std::string& endpoint, const BodyBuilder& builder
         "?alt=json&prettyPrint=false";
     if (!config.apiKey.empty()) {
         url += "&key=" + urlEncode(config.apiKey);
+    }
+    if (!continuation.empty()) {
+        url += "&ctoken=";
+        url.append(continuation);
+        url += "&continuation=";
+        url.append(continuation);
     }
 
     HttpRequest request;
@@ -294,21 +335,63 @@ YouTubeMusicClient::post(const std::string& endpoint, const BodyBuilder& builder
     return response;
 }
 
-Outcome<std::vector<RemoteTrack>>
-YouTubeMusicClient::searchTracks(const std::string& query, int limit) {
-    if (!capabilityFlags.search || query.empty() || limit <= 0) {
+Outcome<RemoteSearchPage> YouTubeMusicClient::search(
+    const std::string& query,
+    RemoteSearchFilter filter,
+    std::string_view continuation
+) {
+    if (!capabilityFlags.search || query.empty()) {
         return failure("invalid search request");
     }
 
-    auto response = post("search", [query](JsonWriter& writer, JsonNode root) {
-        (void)writer.addString(root, "query", query);
-        (void)writer.addString(root, "params", "EgWKAQIIAWoMEA4QChADEAQQCRAF");
-    });
+    const auto params = searchFilterParams(filter);
+    auto response = post(
+        "search",
+        [query, params](JsonWriter& writer, JsonNode root) {
+            (void)writer.addString(root, "query", query);
+            (void)writer.addString(root, "params", params);
+        },
+        continuation
+    );
     if (!response.has_value()) {
         return std::unexpected(response.error());
     }
 
-    return parseSearchTracksResponse(*response, limit);
+    return parseSearchResponse(*response, filter);
+}
+
+Outcome<RemoteAlbumList> YouTubeMusicClient::libraryAlbums(std::string_view continuation) {
+    if (!capabilityFlags.browse) {
+        return failure("browse capability unavailable");
+    }
+    auto response = post(
+        "browse",
+        [](JsonWriter& writer, JsonNode root) {
+            (void)writer.addString(root, "browseId", "FEmusic_liked_albums");
+        },
+        continuation
+    );
+    if (!response.has_value()) {
+        return std::unexpected(response.error());
+    }
+    return parseAlbumListResponse(*response);
+}
+
+Outcome<RemoteArtistList> YouTubeMusicClient::libraryArtists(std::string_view continuation) {
+    if (!capabilityFlags.browse) {
+        return failure("browse capability unavailable");
+    }
+    auto response = post(
+        "browse",
+        [](JsonWriter& writer, JsonNode root) {
+            (void)writer.addString(root, "browseId", "FEmusic_library_corpus_artists");
+        },
+        continuation
+    );
+    if (!response.has_value()) {
+        return std::unexpected(response.error());
+    }
+    return parseArtistListResponse(*response);
 }
 
 Outcome<RemotePage> YouTubeMusicClient::likedTracks(int limit) {
@@ -341,19 +424,50 @@ Outcome<RemotePlaylistPage> YouTubeMusicClient::playlists() {
     return parsePlaylistsResponse(*response);
 }
 
-Outcome<RemotePage> YouTubeMusicClient::playlistTracks(const std::string& playlistId) {
+Outcome<RemotePage>
+YouTubeMusicClient::playlistTracks(const std::string& playlistId, std::string_view continuation) {
     if (!capabilityFlags.browse || playlistId.empty()) {
         return failure("invalid playlist request");
     }
     const std::string browseId = playlistId.rfind("VL", 0) == 0 ? playlistId : "VL" + playlistId;
+    auto response = post(
+        "browse",
+        [browseId](JsonWriter& writer, JsonNode root) {
+            (void)writer.addString(root, "browseId", browseId);
+        },
+        continuation
+    );
+    if (!response.has_value()) {
+        return std::unexpected(response.error());
+    }
+
+    return parseTracksPage(*response, 200);
+}
+
+Outcome<RemotePage> YouTubeMusicClient::albumTracks(const std::string& browseId) {
+    if (!capabilityFlags.browse || browseId.empty()) {
+        return failure("invalid album request");
+    }
     auto response = post("browse", [browseId](JsonWriter& writer, JsonNode root) {
         (void)writer.addString(root, "browseId", browseId);
     });
     if (!response.has_value()) {
         return std::unexpected(response.error());
     }
-
     return parseTracksPage(*response, 200);
+}
+
+Outcome<RemotePage> YouTubeMusicClient::artistTracks(const std::string& channelId) {
+    if (!capabilityFlags.browse || channelId.empty()) {
+        return failure("invalid artist request");
+    }
+    auto response = post("browse", [channelId](JsonWriter& writer, JsonNode root) {
+        (void)writer.addString(root, "browseId", channelId);
+    });
+    if (!response.has_value()) {
+        return std::unexpected(response.error());
+    }
+    return parseTracksPage(*response, 100);
 }
 
 Outcome<RemoteWatchPlaylist>

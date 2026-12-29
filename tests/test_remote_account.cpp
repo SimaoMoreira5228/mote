@@ -594,15 +594,32 @@ MOTE_TEST(account_remote_browse_and_stream_visitor_cache) {
         service.signIn(RemoteAccountDeps{library, *store}, "alice", "Alice", "token-a").has_value()
     );
 
-    auto search = service.searchTracks(RemoteAccountDeps{library, *store}, "query", 5);
+    auto search =
+        service.search(RemoteAccountDeps{library, *store}, "query", RemoteSearchFilter::Songs);
     MOTE_REQUIRE(search.has_value());
-    MOTE_CHECK(search->empty());
+    MOTE_CHECK(search->tracks.empty());
     auto liked = service.likedTracks(RemoteAccountDeps{library, *store}, 10);
     MOTE_REQUIRE(liked.has_value());
     MOTE_CHECK(liked->tracks.empty());
     auto lists = service.playlists(RemoteAccountDeps{library, *store});
     MOTE_REQUIRE(lists.has_value());
     MOTE_CHECK(lists->playlists.empty());
+    auto albums = service.libraryAlbums(RemoteAccountDeps{library, *store});
+    MOTE_REQUIRE(albums.has_value());
+    MOTE_CHECK(albums->albums.empty());
+    auto artists = service.libraryArtists(RemoteAccountDeps{library, *store});
+    MOTE_REQUIRE(artists.has_value());
+    MOTE_CHECK(artists->artists.empty());
+    auto playlistPage =
+        service.playlistTracks(RemoteAccountDeps{library, *store}, "PL1", 10, "next");
+    MOTE_REQUIRE(playlistPage.has_value());
+    MOTE_CHECK(playlistPage->tracks.empty());
+    auto albumPage = service.albumTracks(RemoteAccountDeps{library, *store}, "MPREb_album");
+    MOTE_REQUIRE(albumPage.has_value());
+    MOTE_CHECK(albumPage->tracks.empty());
+    auto artistPage = service.artistTracks(RemoteAccountDeps{library, *store}, "UCartist");
+    MOTE_REQUIRE(artistPage.has_value());
+    MOTE_CHECK(artistPage->tracks.empty());
 
     auto first = service.resolveAudioStream("vid1");
     MOTE_REQUIRE(first.has_value());

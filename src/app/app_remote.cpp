@@ -276,12 +276,13 @@ __unsafe void App::signOutRemoteAccount() {
                     message = result.has_value() ? std::string() : result.error().message]() {
             accountRefreshing = false;
             if (ok) {
-                const bool wasRemotePlaylist = view == View::PlaylistDetail && detailRemotePlaylist;
-                const bool refreshCurrent = view == View::Search || view == View::Liked;
+                const bool wasRemoteDetail = detailRemoteKind != RemoteDetailKind::None;
+                const bool refreshCurrent = view == View::Search || view == View::Liked ||
+                    view == View::Albums || view == View::Artists;
                 accountSignedIn = false;
                 accountDisplayName.clear();
                 clearRemoteAccountState();
-                if (wasRemotePlaylist) {
+                if (wasRemoteDetail) {
                     detailValue.clear();
                     setView(View::Songs);
                 } else if (refreshCurrent) {
@@ -290,220 +291,6 @@ __unsafe void App::signOutRemoteAccount() {
                 showStatus("Signed out", 3000);
             } else {
                 showStatus("Sign-out failed: " + message, 6000);
-            }
-            dirty = true;
-        });
-    });
-}
-
-bool App::isRemoteLiked(const std::string& videoId) const {
-    return std::find(remoteLikedIds.begin(), remoteLikedIds.end(), videoId) != remoteLikedIds.end();
-}
-
-void App::clearRemoteTracks() {
-    remoteTrackRows.clear();
-    remoteTrackSummaries.clear();
-    viewTotal = 0;
-}
-
-void App::applyRemoteTracks(std::vector<RemoteTrack> tracks) {
-    remoteTrackRows = std::move(tracks);
-    remoteTrackSummaries.clear();
-    remoteTrackSummaries.reserve(remoteTrackRows.size());
-    int64_t index = 0;
-    for (const auto& track : remoteTrackRows) {
-        TrackSummary row;
-        row.id = -1 - index;
-        row.title = track.title;
-        row.artist = track.artist;
-        row.album = track.album;
-        row.durationMs = track.durationMs;
-        row.favorite = isRemoteLiked(track.id);
-        remoteTrackSummaries.push_back(std::move(row));
-        ++index;
-    }
-    remoteListActive = true;
-    viewTotal = static_cast<int64_t>(remoteTrackSummaries.size());
-    selectedIndex = 0;
-    contentScroll = 0.0f;
-    contentScrollTarget = 0.0f;
-}
-
-void App::syncRemoteRowLikes() {
-    if (remoteTrackRows.size() != remoteTrackSummaries.size()) {
-        return;
-    }
-    for (size_t index = 0; index < remoteTrackRows.size(); ++index) {
-        remoteTrackSummaries[index].favorite = isRemoteLiked(remoteTrackRows[index].id);
-    }
-}
-
-bool App::currentListIsRemote() const {
-    if (!accountSignedIn) {
-        return false;
-    }
-    if (view == View::Search) {
-        return !searchQuery.empty();
-    }
-    if (view == View::Liked) {
-        return true;
-    }
-    if (view == View::PlaylistDetail) {
-        return detailRemotePlaylist;
-    }
-    return false;
-}
-
-void App::scheduleRemoteSearch() {
-    if (!accountSignedIn) {
-        return;
-    }
-    ++remoteSearchGeneration;
-    remoteSearchScheduled = !searchQuery.empty();
-    remoteSearchDueMs = monotonicMs() + 300;
-    remoteError.clear();
-    remoteListActive = true;
-    clearRemoteTracks();
-    remoteLoading = remoteSearchScheduled;
-    selectedIndex = 0;
-    contentScroll = 0.0f;
-    contentScrollTarget = 0.0f;
-    activeQuery = queryForCurrentView();
-}
-
-__unsafe void App::serviceRemoteSearch() {
-    if (!remoteSearchScheduled || !remoteAccount || !accountSignedIn) {
-        return;
-    }
-    if (monotonicMs() < remoteSearchDueMs) {
-        return;
-    }
-    remoteSearchScheduled = false;
-    if (searchQuery.empty() || view != View::Search) {
-        remoteLoading = false;
-        dirty = true;
-        return;
-    }
-    const auto query = searchQuery;
-    const auto generation = remoteSearchGeneration;
-    remoteLoading = true;
-    remoteError.clear();
-    worker.post([this, query, generation]() {
-        auto result =
-            remoteAccount->searchTracks(RemoteAccountDeps{*library, *remoteCredentials}, query, 30);
-        postToMain([this, generation, query, result = std::move(result)]() {
-            if (generation != remoteSearchGeneration || view != View::Search ||
-                searchQuery != query) {
-                return;
-            }
-            remoteLoading = false;
-            if (result.has_value()) {
-                applyRemoteTracks(*result);
-                remoteError.clear();
-            } else {
-                clearRemoteTracks();
-                remoteError = result.error().message;
-            }
-            dirty = true;
-        });
-    });
-    dirty = true;
-}
-
-__unsafe void App::refreshRemoteLiked() {
-    if (!remoteAccount || !accountSignedIn) {
-        return;
-    }
-    const auto generation = ++remoteLikedGeneration;
-    if (view == View::Liked) {
-        remoteLoading = true;
-        remoteError.clear();
-    }
-    worker.post([this, generation]() {
-        auto result =
-            remoteAccount->likedTracks(RemoteAccountDeps{*library, *remoteCredentials}, 100);
-        postToMain([this, generation, result = std::move(result)]() {
-            if (generation != remoteLikedGeneration || !accountSignedIn) {
-                return;
-            }
-            if (result.has_value()) {
-                remoteLikedTracks = result->tracks;
-                remoteLikedIds.clear();
-                remoteLikedIds.reserve(remoteLikedTracks.size());
-                for (const auto& track : remoteLikedTracks) {
-                    remoteLikedIds.push_back(track.id);
-                }
-                if (view == View::Liked) {
-                    applyRemoteTracks(remoteLikedTracks);
-                    remoteLoading = false;
-                    remoteError.clear();
-                } else {
-                    syncRemoteRowLikes();
-                    if (!currentRemoteId.empty()) {
-                        currentRemoteLiked = isRemoteLiked(currentRemoteId);
-                    }
-                }
-            } else if (view == View::Liked) {
-                remoteLoading = false;
-                remoteError = result.error().message;
-            }
-            dirty = true;
-        });
-    });
-}
-
-__unsafe void App::refreshRemotePlaylists() {
-    if (!remoteAccount || !accountSignedIn) {
-        return;
-    }
-    const auto generation = ++remotePlaylistGeneration;
-    worker.post([this, generation]() {
-        auto result = remoteAccount->playlists(RemoteAccountDeps{*library, *remoteCredentials});
-        postToMain([this, generation, result = std::move(result)]() {
-            if (generation != remotePlaylistGeneration || !accountSignedIn) {
-                return;
-            }
-            if (result.has_value()) {
-                remotePlaylists = result->playlists;
-            }
-            dirty = true;
-        });
-    });
-}
-
-void App::refreshRemoteLibrary() {
-    refreshRemoteLiked();
-    refreshRemotePlaylists();
-}
-
-__unsafe void App::refreshRemotePlaylistTracks() {
-    if (!remoteAccount || !accountSignedIn || !detailRemotePlaylist) {
-        return;
-    }
-    const auto playlistId = detailValue;
-    const auto generation = ++remoteViewGeneration;
-    remoteLoading = true;
-    remoteError.clear();
-    clearRemoteTracks();
-    remoteListActive = true;
-    worker.post([this, playlistId, generation]() {
-        auto result = remoteAccount->playlistTracks(
-            RemoteAccountDeps{*library, *remoteCredentials},
-            playlistId,
-            200
-        );
-        postToMain([this, playlistId, generation, result = std::move(result)]() {
-            if (generation != remoteViewGeneration || view != View::PlaylistDetail ||
-                !detailRemotePlaylist || detailValue != playlistId || !accountSignedIn) {
-                return;
-            }
-            remoteLoading = false;
-            if (result.has_value()) {
-                applyRemoteTracks(result->tracks);
-                remoteError.clear();
-            } else {
-                clearRemoteTracks();
-                remoteError = result.error().message;
             }
             dirty = true;
         });
@@ -523,15 +310,29 @@ void App::clearRemoteAccountState() {
     remoteListeningStartedAtMs = 0;
     remoteListeningDurationMs = 0;
     clearRemoteLyrics();
+    ++remoteAlbumGeneration;
+    ++remoteArtistGeneration;
     remoteSearchScheduled = false;
     remoteLoading = false;
     remoteError.clear();
     remoteListActive = false;
-    detailRemotePlaylist = false;
-    clearRemoteTracks();
+    detailRemoteKind = RemoteDetailKind::None;
+    remoteDetailContinuation.clear();
+    remoteSearchFilter = RemoteSearchFilter::Songs;
+    clearRemoteSearchResults();
     remoteLikedTracks.clear();
     remoteLikedIds.clear();
     remotePlaylists.clear();
+    remoteSavedAlbums.clear();
+    remoteSavedAlbumContinuation.clear();
+    remoteAlbumsError.clear();
+    remoteAlbumsLoading = false;
+    albumSourceRemote = false;
+    remoteSavedArtists.clear();
+    remoteSavedArtistContinuation.clear();
+    remoteArtistsError.clear();
+    remoteArtistsLoading = false;
+    artistSourceRemote = false;
     remotePlaybackLoading = false;
     artworkCache.releaseRemote();
     if (remoteArtwork) {
@@ -619,18 +420,6 @@ __unsafe void App::toggleRemoteLike(const std::string& videoId, bool liked) {
             dirty = true;
         });
     });
-}
-
-void App::openRemotePlaylist(std::string playlistId, std::string playlistTitle) {
-    detailRemotePlaylist = true;
-    detailValue = std::move(playlistId);
-    detailTitle = std::move(playlistTitle);
-    detailSubtitle = "YouTube Music playlist";
-    if (view == View::PlaylistDetail) {
-        refreshCurrentView();
-    } else {
-        setView(View::PlaylistDetail);
-    }
 }
 
 void App::playRemoteQueryRow(int64_t index) {

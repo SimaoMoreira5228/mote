@@ -98,7 +98,7 @@ void App::drawContent(Rect area) {
         }
         bool playlistHeader = view == View::PlaylistDetail;
 #if defined(MOTE_HAVE_CURL)
-        if (detailRemotePlaylist) {
+        if (detailRemoteKind != RemoteDetailKind::None) {
             playlistHeader = false;
         }
 #endif
@@ -124,7 +124,18 @@ void App::drawTrackView(
     }
 
     const Rect playButton{right - 78.0f, top + 4.0f, 78.0f, 36.0f};
-    const float controlsLeft = playButton.x - (playlistHeader ? 128.0f : 0.0f);
+    bool remoteMore = false;
+#if defined(MOTE_HAVE_CURL)
+    if (accountSignedIn) {
+        if (view == View::Search && remoteSearchFilter == RemoteSearchFilter::Songs) {
+            remoteMore = !remoteSearchContinuation.empty();
+        } else if (view == View::PlaylistDetail && detailRemoteKind == RemoteDetailKind::Playlist) {
+            remoteMore = !remoteDetailContinuation.empty();
+        }
+    }
+#endif
+    const float controlsLeft =
+        playButton.x - (playlistHeader ? 128.0f : 0.0f) - (remoteMore ? 144.0f : 0.0f);
     const std::string countText = std::to_string(viewTotal) + (viewTotal == 1 ? " song" : " songs");
     const float countWidth = ui.measureWidth(countText, 14.0f);
     const float measureTitle = ui.measureWidth(title, 32.0f, true);
@@ -193,6 +204,15 @@ void App::drawTrackView(
         );
         ui.drawFocusRing(addPlayingId, addButton);
     }
+
+#if defined(MOTE_HAVE_CURL)
+    if (remoteMore) {
+        drawRemoteLoadMoreButton(
+            Rect{0.0f, top + 4.0f, playButton.x - 12.0f, 36.0f},
+            remoteLoading
+        );
+    }
+#endif
 
     const float tableTop = top + headerHeight;
     const Rect tableRect{left, tableTop, right - left, area.bottom() - tableTop - 16.0f};
@@ -518,13 +538,32 @@ void App::drawAlbumsView(Rect area) {
     const float right = area.right() - (compact ? 20.0f : 40.0f);
     const float top = area.y + (compact ? 16.0f : 24.0f);
 
+    bool remoteSource = false;
+    int64_t shownTotal = albumTotal;
+#if defined(MOTE_HAVE_CURL)
+    remoteSource = accountSignedIn && albumSourceRemote;
+    if (remoteSource) {
+        shownTotal = static_cast<int64_t>(remoteSavedAlbums.size());
+    }
+#endif
     ui.drawText(left, top, "Albums", theme.ink, 32.0f, true);
     const float titleWidth = ui.measureWidth("Albums", 32.0f, true);
     const std::string countText =
-        std::to_string(albumTotal) + (albumTotal == 1 ? " album" : " albums");
+        std::to_string(shownTotal) + (shownTotal == 1 ? " album" : " albums");
     ui.drawText(left + titleWidth + 16.0f, top + 17.0f, countText, theme.mute, 14.0f);
+#if defined(MOTE_HAVE_CURL)
+    if (accountSignedIn) {
+        drawRemoteSourceToggle(area, albumSourceRemote, true);
+    }
+#endif
 
     const Rect body{left, top + 60.0f, right - left, area.bottom() - (top + 60.0f) - 16.0f};
+#if defined(MOTE_HAVE_CURL)
+    if (remoteSource) {
+        drawRemoteSavedAlbums(body);
+        return;
+    }
+#endif
     if (albumTotal <= 0) {
         ui.drawText(body.x, body.y + 24.0f, "No albums yet.", theme.ink, 18.0f, true);
         ui.drawText(
@@ -620,13 +659,32 @@ void App::drawArtistsView(Rect area) {
     const float right = area.right() - (compact ? 20.0f : 40.0f);
     const float top = area.y + (compact ? 16.0f : 24.0f);
 
+    bool remoteSource = false;
+    int64_t shownTotal = artistTotal;
+#if defined(MOTE_HAVE_CURL)
+    remoteSource = accountSignedIn && artistSourceRemote;
+    if (remoteSource) {
+        shownTotal = static_cast<int64_t>(remoteSavedArtists.size());
+    }
+#endif
     ui.drawText(left, top, "Artists", theme.ink, 32.0f, true);
     const float titleWidth = ui.measureWidth("Artists", 32.0f, true);
     const std::string countText =
-        std::to_string(artistTotal) + (artistTotal == 1 ? " artist" : " artists");
+        std::to_string(shownTotal) + (shownTotal == 1 ? " artist" : " artists");
     ui.drawText(left + titleWidth + 16.0f, top + 17.0f, countText, theme.mute, 14.0f);
+#if defined(MOTE_HAVE_CURL)
+    if (accountSignedIn) {
+        drawRemoteSourceToggle(area, artistSourceRemote, false);
+    }
+#endif
 
     const Rect body{left, top + 60.0f, right - left, area.bottom() - (top + 60.0f) - 16.0f};
+#if defined(MOTE_HAVE_CURL)
+    if (remoteSource) {
+        drawRemoteSavedArtists(body);
+        return;
+    }
+#endif
     if (artistTotal <= 0) {
         ui.drawText(body.x, body.y + 24.0f, "No artists yet.", theme.ink, 18.0f, true);
         return;
@@ -728,11 +786,17 @@ void App::drawSearchView(Rect area) {
         searchFocused ? theme.ink : theme.line
     );
 
-    const float tableTop = top + 66.0f + 24.0f;
+    float tableTop = top + 66.0f + 24.0f;
+#if defined(MOTE_HAVE_CURL)
+    if (accountSignedIn) {
+        drawRemoteSearchFilters(left, right, top + 76.0f);
+        tableTop = top + 76.0f + 30.0f + 16.0f;
+    }
+#endif
     if (searchQuery.empty()) {
 #if defined(MOTE_HAVE_CURL)
         const std::string_view hint = accountSignedIn
-            ? "Search songs on YouTube Music."
+            ? "Search songs, albums, artists and playlists on YouTube Music."
             : "Search your library by song, album or artist.";
 #else
         const std::string_view hint = "Search your library by song, album or artist.";
@@ -742,6 +806,12 @@ void App::drawSearchView(Rect area) {
     }
 
     const Rect tableRect{left, tableTop, right - left, area.bottom() - tableTop - 16.0f};
+#if defined(MOTE_HAVE_CURL)
+    if (accountSignedIn) {
+        drawRemoteSearchResults(tableRect);
+        return;
+    }
+#endif
     const TrackQuery query = activeQuery;
     drawTrackTable(tableRect, query, viewTotal, true);
 }

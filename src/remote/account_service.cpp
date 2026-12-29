@@ -410,8 +410,28 @@ Outcome<RemoteAccount> RemoteAccountService::fetchAccount(RemoteAccountDeps deps
     return client.account();
 }
 
-Outcome<std::vector<RemoteTrack>>
-RemoteAccountService::searchTracks(RemoteAccountDeps deps, const std::string& query, int limit) {
+Outcome<RemoteSearchPage> RemoteAccountService::search(
+    RemoteAccountDeps deps,
+    const std::string& query,
+    RemoteSearchFilter filter,
+    std::string_view continuation
+) {
+    if (sessionAccountId.empty()) {
+        return failure("not signed in");
+    }
+    if (query.empty()) {
+        return failure("invalid search request");
+    }
+    auto auth = activeAuth(deps);
+    if (!auth.has_value()) {
+        return std::unexpected(auth.error());
+    }
+    YouTubeMusicClient client(http, config, *auth);
+    return client.search(query, filter, continuation);
+}
+
+Outcome<RemoteAlbumList>
+RemoteAccountService::libraryAlbums(RemoteAccountDeps deps, std::string_view continuation) {
     if (sessionAccountId.empty()) {
         return failure("not signed in");
     }
@@ -420,7 +440,20 @@ RemoteAccountService::searchTracks(RemoteAccountDeps deps, const std::string& qu
         return std::unexpected(auth.error());
     }
     YouTubeMusicClient client(http, config, *auth);
-    return client.searchTracks(query, limit);
+    return client.libraryAlbums(continuation);
+}
+
+Outcome<RemoteArtistList>
+RemoteAccountService::libraryArtists(RemoteAccountDeps deps, std::string_view continuation) {
+    if (sessionAccountId.empty()) {
+        return failure("not signed in");
+    }
+    auto auth = activeAuth(deps);
+    if (!auth.has_value()) {
+        return std::unexpected(auth.error());
+    }
+    YouTubeMusicClient client(http, config, *auth);
+    return client.libraryArtists(continuation);
 }
 
 Outcome<RemotePage> RemoteAccountService::likedTracks(RemoteAccountDeps deps, int limit) {
@@ -450,12 +483,13 @@ Outcome<RemotePlaylistPage> RemoteAccountService::playlists(RemoteAccountDeps de
 Outcome<RemotePage> RemoteAccountService::playlistTracks(
     RemoteAccountDeps deps,
     const std::string& playlistId,
-    int limit
+    int limit,
+    std::string_view continuation
 ) {
     if (sessionAccountId.empty()) {
         return failure("not signed in");
     }
-    if (limit <= 0) {
+    if (limit <= 0 || playlistId.empty()) {
         return failure("invalid playlist request");
     }
     auto auth = activeAuth(deps);
@@ -463,7 +497,7 @@ Outcome<RemotePage> RemoteAccountService::playlistTracks(
         return std::unexpected(auth.error());
     }
     YouTubeMusicClient client(http, config, *auth);
-    auto page = client.playlistTracks(playlistId);
+    auto page = client.playlistTracks(playlistId, continuation);
     if (!page.has_value()) {
         return std::unexpected(page.error());
     }
@@ -471,6 +505,45 @@ Outcome<RemotePage> RemoteAccountService::playlistTracks(
         page->tracks.resize(static_cast<size_t>(limit));
     }
     return page;
+}
+
+Outcome<RemotePage>
+RemoteAccountService::albumTracks(RemoteAccountDeps deps, const std::string& browseId) {
+    if (sessionAccountId.empty()) {
+        return failure("not signed in");
+    }
+    if (browseId.empty()) {
+        return failure("invalid album request");
+    }
+    auto auth = activeAuth(deps);
+    if (!auth.has_value()) {
+        return std::unexpected(auth.error());
+    }
+    YouTubeMusicClient client(http, config, *auth);
+    auto page = client.albumTracks(browseId);
+    if (!page.has_value()) {
+        return std::unexpected(page.error());
+    }
+    if (page->tracks.size() > 200) {
+        page->tracks.resize(200);
+    }
+    return page;
+}
+
+Outcome<RemotePage>
+RemoteAccountService::artistTracks(RemoteAccountDeps deps, const std::string& channelId) {
+    if (sessionAccountId.empty()) {
+        return failure("not signed in");
+    }
+    if (channelId.empty()) {
+        return failure("invalid artist request");
+    }
+    auto auth = activeAuth(deps);
+    if (!auth.has_value()) {
+        return std::unexpected(auth.error());
+    }
+    YouTubeMusicClient client(http, config, *auth);
+    return client.artistTracks(channelId);
 }
 
 Outcome<RemoteWatchPlaylist> RemoteAccountService::watchPlaylist(
