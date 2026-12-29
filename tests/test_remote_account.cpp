@@ -192,6 +192,12 @@ MOTE_TEST(account_operations_retry_without_duplicates_and_switch_isolation) {
     MOTE_REQUIRE(account.has_value());
     MOTE_CHECK_EQ(account->id, std::string("alice"));
 
+    MOTE_CHECK(!service.setLiked(RemoteAccountDeps{library, *store}, "vid1", true).has_value());
+    MOTE_CHECK(
+        !service.operationState(RemoteAccountDeps{library, *store}, "like", "vid1").has_value()
+    );
+    MOTE_REQUIRE(library.setSetting("remote_edit_enabled", "1").has_value());
+
     auto failedLike = service.setLiked(RemoteAccountDeps{library, *store}, "vid1", true);
     MOTE_CHECK(!failedLike.has_value());
     auto state = service.operationState(RemoteAccountDeps{library, *store}, "like", "vid1");
@@ -270,6 +276,67 @@ MOTE_TEST(account_operations_retry_without_duplicates_and_switch_isolation) {
 
     MOTE_REQUIRE(service.signOut(RemoteAccountDeps{library, *store}).has_value());
     MOTE_CHECK(storePtr->values.empty());
+    server.stop();
+    std::filesystem::remove_all(dir);
+}
+
+MOTE_TEST(account_edit_gate_and_discard_pending_operations) {
+    const auto dir = tempDirForAccount();
+    auto libResult = Library::open(dir + "/library.db");
+    MOTE_REQUIRE(libResult.has_value());
+    auto library = std::move(*libResult);
+
+    LocalHttpServer server;
+    MOTE_REQUIRE(server.start([](const LocalHttpServer::Request& request) {
+        LocalHttpServer::Response response;
+        if (request.target.rfind("/youtubei/v1/account/account_menu", 0) == 0) {
+            response.body =
+                R"({"contents":{"accountSettings":{"accountId":"alice","accountName":"Alice"}}})";
+        } else if (request.target.rfind("/youtubei/v1/like/like", 0) == 0) {
+            response.status = 503;
+            response.body = "{}";
+        } else {
+            response.status = 404;
+        }
+        return response;
+    }));
+
+    HttpClient http(true);
+    YouTubeMusicConfig config;
+    config.baseUrl = server.baseUrl();
+    auto store = std::make_unique<MemoryCredentialStore>();
+    RemoteAccountService service(library, http, config, *store);
+    MOTE_REQUIRE(
+        service.signIn(RemoteAccountDeps{library, *store}, "alice", "Alice", "token-a").has_value()
+    );
+
+    auto disabled = service.setLiked(RemoteAccountDeps{library, *store}, "vid1", true);
+    MOTE_REQUIRE(!disabled.has_value());
+    MOTE_CHECK(disabled.error().message.find("disabled") != std::string::npos);
+    MOTE_CHECK(
+        !service.addTrackToPlaylist(RemoteAccountDeps{library, *store}, "PL1", "vid1").has_value()
+    );
+    MOTE_CHECK(!service.removeTrackFromPlaylist(RemoteAccountDeps{library, *store}, "PL1", "vid1")
+                    .has_value());
+    MOTE_CHECK(!service.deletePlaylist(RemoteAccountDeps{library, *store}, "PL1").has_value());
+    MOTE_CHECK_EQ(server.requests().size(), size_t(0));
+
+    MOTE_REQUIRE(library.setSetting("remote_edit_enabled", "1").has_value());
+    MOTE_CHECK(!service.setLiked(RemoteAccountDeps{library, *store}, "vid1", true).has_value());
+    auto failed = service.operationState(RemoteAccountDeps{library, *store}, "like", "vid1");
+    MOTE_REQUIRE(failed.has_value());
+    MOTE_CHECK_EQ(failed->state, std::string("failed"));
+    MOTE_REQUIRE(library.setSetting("remote_edit_enabled", "0").has_value());
+    MOTE_CHECK(!service.retryOperation(RemoteAccountDeps{library, *store}, failed->id).has_value());
+    MOTE_CHECK_EQ(server.requests().size(), size_t(1));
+    MOTE_REQUIRE(service.discardPendingEdits(RemoteAccountDeps{library, *store}).has_value());
+    MOTE_CHECK(
+        !service.operationState(RemoteAccountDeps{library, *store}, "like", "vid1").has_value()
+    );
+    Statement count(library.database(), "SELECT COUNT(*) FROM remote_pending_ops;");
+    MOTE_REQUIRE(count.valid() && count.step() == SQLITE_ROW);
+    MOTE_CHECK_EQ(count.columnInt(0), int64_t(0));
+
     server.stop();
     std::filesystem::remove_all(dir);
 }
@@ -405,6 +472,53 @@ MOTE_TEST(account_history_eligibility_and_no_duplicate_submission) {
     MOTE_CHECK(
         !service.submitHistoryReport(RemoteAccountDeps{library, *store2}, *finished).has_value()
     );
+
+    auto pendingReport = service.recordListening(
+        RemoteAccountDeps{library, *store2},
+        "vid5",
+        5000,
+        200000,
+        45000,
+        false
+    );
+    MOTE_REQUIRE(pendingReport.has_value());
+    MOTE_REQUIRE(library.setSetting("remote_history_enabled", "0").has_value());
+    MOTE_CHECK(!service.submitHistoryReport(RemoteAccountDeps{library, *store2}, *pendingReport)
+                    .has_value());
+    MOTE_REQUIRE(service.discardPendingHistory(RemoteAccountDeps{library, *store2}).has_value());
+    MOTE_REQUIRE(library.setSetting("remote_history_enabled", "1").has_value());
+    MOTE_CHECK(!service.submitHistoryReport(RemoteAccountDeps{library, *store2}, *pendingReport)
+                    .has_value());
+    auto remainingReports = service.historyReports(RemoteAccountDeps{library, *store2});
+    MOTE_REQUIRE(remainingReports.size() == 1);
+    MOTE_CHECK_EQ(remainingReports[0].remoteId, std::string("vid4"));
+    MOTE_CHECK_EQ(remainingReports[0].state, std::string("sent"));
+
+    MOTE_REQUIRE(library.setSetting("remote_history_enabled", "0").has_value());
+    auto optedOut = service.recordListening(
+        RemoteAccountDeps{library, *store2},
+        "vid6",
+        6000,
+        200000,
+        60000,
+        false
+    );
+    MOTE_REQUIRE(optedOut.has_value());
+    MOTE_CHECK(
+        !service.submitHistoryReport(RemoteAccountDeps{library, *store2}, *optedOut).has_value()
+    );
+    auto optedOutReports = service.historyReports(RemoteAccountDeps{library, *store2});
+    bool sawOptedOut = false;
+    for (const auto& report : optedOutReports) {
+        if (report.remoteId == "vid6") {
+            sawOptedOut = true;
+            MOTE_CHECK_EQ(report.state, std::string("skipped"));
+            MOTE_CHECK(!report.eligible);
+        }
+    }
+    MOTE_CHECK(sawOptedOut);
+    MOTE_REQUIRE(library.setSetting("remote_history_enabled", "1").has_value());
+
     MOTE_REQUIRE(
         service.putCache(RemoteAccountDeps{library, *store2}, "page", "x", "cache-data", 60000)
             .has_value()

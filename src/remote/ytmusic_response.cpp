@@ -211,6 +211,45 @@ bool isSubtitleSeparator(const std::string& part) {
     return trimmed == "\xE2\x80\xA2" || trimmed == "\xC2\xB7" || trimmed == "|";
 }
 
+struct SubtitleParts {
+    std::string artist;
+    std::string album;
+    int64_t durationMs = 0;
+};
+
+SubtitleParts parseSubtitleParts(const std::vector<std::string>& runs) {
+    std::vector<std::string> groups;
+    std::string current;
+    SubtitleParts parts;
+    for (const auto& part : runs) {
+        const auto duration = parseClockDuration(part);
+        if (duration > 0) {
+            parts.durationMs = duration;
+            continue;
+        }
+        if (isSubtitleSeparator(part)) {
+            const auto cleaned = trimSubtitlePart(current);
+            if (!cleaned.empty()) {
+                groups.push_back(cleaned);
+            }
+            current.clear();
+            continue;
+        }
+        current += part;
+    }
+    const auto tail = trimSubtitlePart(current);
+    if (!tail.empty()) {
+        groups.push_back(tail);
+    }
+    if (groups.size() > 0) {
+        parts.artist = groups[0];
+    }
+    if (groups.size() > 1) {
+        parts.album = groups[1];
+    }
+    return parts;
+}
+
 std::string parseArtistAndAlbum(
     const JsonValue& renderer,
     std::string& artist,
@@ -230,34 +269,10 @@ std::string parseArtistAndAlbum(
     const auto subtitleColumn = columns.arrayAt(1);
     std::vector<std::string> runs;
     collectColumnRuns(subtitleColumn, runs);
-    std::vector<std::string> groups;
-    std::string current;
-    for (const auto& part : runs) {
-        const auto duration = parseClockDuration(part);
-        if (duration > 0) {
-            subtitleDurationMs = duration;
-            continue;
-        }
-        if (isSubtitleSeparator(part)) {
-            const auto cleaned = trimSubtitlePart(current);
-            if (!cleaned.empty()) {
-                groups.push_back(cleaned);
-            }
-            current.clear();
-            continue;
-        }
-        current += part;
-    }
-    const auto tail = trimSubtitlePart(current);
-    if (!tail.empty()) {
-        groups.push_back(tail);
-    }
-    if (groups.size() > 0) {
-        artist = groups[0];
-    }
-    if (groups.size() > 1) {
-        album = groups[1];
-    }
+    auto parts = parseSubtitleParts(runs);
+    artist = std::move(parts.artist);
+    album = std::move(parts.album);
+    subtitleDurationMs = parts.durationMs;
     return title;
 }
 
@@ -344,6 +359,163 @@ bool parsePlaylistRenderer(
         }
     }
     return !playlist.id.empty() && !playlist.title.empty();
+}
+
+bool parseWatchTrackRenderer(const JsonValue& renderer, RemoteTrack& track) {
+    if (!renderer.isObject() || renderer.member("unplayableText").valid()) {
+        return false;
+    }
+    track.id = renderer.member("videoId").stringValue();
+    if (track.id.empty()) {
+        return false;
+    }
+    track.title = textFromRuns(renderer.member("title"));
+    if (track.title.empty()) {
+        return false;
+    }
+
+    auto byline = renderer.member("longBylineText");
+    if (!byline.valid()) {
+        byline = renderer.member("shortBylineText");
+    }
+    std::vector<std::string> runs;
+    collectRunTexts(byline.member("runs"), runs);
+    auto parts = parseSubtitleParts(runs);
+    track.artist = std::move(parts.artist);
+    track.album = std::move(parts.album);
+
+    const auto lengthText = renderer.member("lengthText");
+    track.durationMs = parseClockDuration(textFromRuns(lengthText));
+    if (track.durationMs == 0) {
+        track.durationMs = parts.durationMs;
+    }
+
+    const auto thumbnail = renderer.member("thumbnail");
+    auto thumbnails = thumbnail.member("thumbnails");
+    if (!thumbnails.valid()) {
+        const auto thumbnailRenderer = thumbnail.member("musicThumbnailRenderer");
+        thumbnails = thumbnailRenderer.member("thumbnail").member("thumbnails");
+    }
+    if (thumbnails.isArray() && thumbnails.arraySize() > 0) {
+        const auto url = thumbnails.arrayAt(thumbnails.arraySize() - 1).member("url").stringValue();
+        track.thumbnailUrl = url;
+    }
+    return true;
+}
+
+void collectWatchTracks(
+    const JsonValue& value,
+    std::vector<RemoteTrack>& output,
+    std::set<std::string>& seen,
+    int limit,
+    int depth
+) {
+    if (!value.valid() || depth > kMaxJsonDepth || static_cast<int>(output.size()) >= limit) {
+        return;
+    }
+    if (value.isObject()) {
+        const auto wrapper = value.member("playlistPanelVideoWrapperRenderer");
+        if (wrapper.isObject()) {
+            collectWatchTracks(wrapper.member("primaryRenderer"), output, seen, limit, depth + 1);
+            return;
+        }
+        const auto renderer = value.member("playlistPanelVideoRenderer");
+        if (renderer.valid()) {
+            RemoteTrack track;
+            if (parseWatchTrackRenderer(renderer, track) && seen.insert(track.id).second) {
+                output.push_back(std::move(track));
+            }
+            return;
+        }
+        JsonMembers members = value.members();
+        JsonValue child;
+        while (members.next(child)) {
+            collectWatchTracks(child, output, seen, limit, depth + 1);
+        }
+        return;
+    }
+    if (value.isArray()) {
+        for (size_t index = 0; index < value.arraySize(); ++index) {
+            collectWatchTracks(value.arrayAt(index), output, seen, limit, depth + 1);
+        }
+    }
+}
+
+std::string findLyricsBrowseId(const JsonValue& root) {
+    const auto tabs = root.member("contents")
+                          .member("singleColumnMusicWatchNextResultsRenderer")
+                          .member("tabbedRenderer")
+                          .member("watchNextTabbedResultsRenderer")
+                          .member("tabs");
+    if (!tabs.isArray()) {
+        return {};
+    }
+    for (size_t index = 0; index < tabs.arraySize(); ++index) {
+        const auto tab = tabs.arrayAt(index).member("tabRenderer");
+        if (!tab.isObject() || tab.member("unselectable").valid()) {
+            continue;
+        }
+        const auto browse = tab.member("endpoint").member("browseEndpoint");
+        if (!browse.isObject()) {
+            continue;
+        }
+        const auto config = browse.member("browseEndpointContextSupportedConfigs")
+                                .member("browseEndpointContextMusicConfig");
+        if (config.member("pageType").stringValue() != "MUSIC_PAGE_TYPE_TRACK_LYRICS") {
+            continue;
+        }
+        const auto id = browse.member("browseId").stringValue();
+        if (!id.empty()) {
+            return id;
+        }
+    }
+    return {};
+}
+
+std::string findLyricsDescription(const JsonValue& value, int depth) {
+    if (!value.valid() || depth > kMaxJsonDepth) {
+        return {};
+    }
+    if (value.isObject()) {
+        const auto shelf = value.member("musicDescriptionShelfRenderer");
+        if (shelf.isObject()) {
+            const auto description = shelf.member("description");
+            if (description.isObject()) {
+                const auto simple = description.member("simpleText").stringValue();
+                if (!simple.empty()) {
+                    return simple;
+                }
+                const auto runs = description.member("runs");
+                if (runs.isArray()) {
+                    std::string text;
+                    for (size_t index = 0; index < runs.arraySize(); ++index) {
+                        text += runs.arrayAt(index).member("text").stringValue();
+                    }
+                    if (!text.empty()) {
+                        return text;
+                    }
+                }
+            }
+        }
+        JsonMembers members = value.members();
+        JsonValue child;
+        while (members.next(child)) {
+            const auto found = findLyricsDescription(child, depth + 1);
+            if (!found.empty()) {
+                return found;
+            }
+        }
+        return {};
+    }
+    if (value.isArray()) {
+        for (size_t index = 0; index < value.arraySize(); ++index) {
+            const auto found = findLyricsDescription(value.arrayAt(index), depth + 1);
+            if (!found.empty()) {
+                return found;
+            }
+        }
+    }
+    return {};
 }
 
 void collectTracks(
@@ -505,6 +677,37 @@ Outcome<RemotePlaylistPage> parsePlaylistsResponse(const HttpResponse& response)
     collectPlaylists(root, page.playlists, seen, 100, 0);
     page.continuation = findStringValue(root, "continuation", 0);
     return page;
+}
+
+Outcome<RemoteWatchPlaylist> parseWatchPlaylistResponse(const HttpResponse& response) {
+    auto docResult = parseJsonDocument(response);
+    if (!docResult.has_value()) {
+        return std::unexpected(docResult.error());
+    }
+    const auto root = docResult->root();
+    RemoteWatchPlaylist playlist;
+    std::set<std::string> seen;
+    collectWatchTracks(root, playlist.tracks, seen, 50, 0);
+    playlist.lyricsBrowseId = findLyricsBrowseId(root);
+    if (playlist.tracks.empty()) {
+        return failure("watch playlist returned no tracks");
+    }
+    return playlist;
+}
+
+Outcome<std::string> parseLyricsResponse(const HttpResponse& response) {
+    auto docResult = parseJsonDocument(response);
+    if (!docResult.has_value()) {
+        return std::unexpected(docResult.error());
+    }
+    auto lyrics = findLyricsDescription(docResult->root(), 0);
+    if (lyrics.empty()) {
+        return failure("lyrics unavailable for this track");
+    }
+    if (lyrics.size() > 256 * 1024) {
+        return failure("lyrics response is too large");
+    }
+    return lyrics;
 }
 
 Outcome<RemoteAccount> parseAccountResponse(const HttpResponse& response) {

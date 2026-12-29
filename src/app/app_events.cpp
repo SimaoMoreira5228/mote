@@ -77,6 +77,13 @@ void App::handleMouseWheel(float wheelY) {
     if (minimized || wheelY == 0.0f) {
         return;
     }
+#if defined(MOTE_HAVE_CURL)
+    if (lyricsOpen) {
+        lyricsScroll = std::max(0.0f, lyricsScroll - wheelY * 48.0f);
+        dirty = true;
+        return;
+    }
+#endif
     contentScroll -= wheelY * 48.0f;
     if (contentScroll < 0.0f) {
         contentScroll = 0.0f;
@@ -89,6 +96,15 @@ __unsafe void App::handleKeyDown(const SDL_Event* eventPtr) {
     const auto key = event.key.key;
     const auto modifiers = event.key.mod;
     ui.input.shift = (modifiers & SDL_KMOD_SHIFT) != 0;
+
+#if defined(MOTE_HAVE_CURL)
+    if (lyricsOpen && key == SDLK_ESCAPE) {
+        lyricsOpen = false;
+        lyricsScroll = 0.0f;
+        dirty = true;
+        return;
+    }
+#endif
 
     if (settingsField != SettingsTextField::None) {
         if (key == SDLK_ESCAPE) {

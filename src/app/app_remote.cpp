@@ -516,6 +516,13 @@ void App::clearRemoteAccountState() {
     ++remotePlaylistGeneration;
     ++remoteViewGeneration;
     ++remotePlaybackGeneration;
+    ++remoteRadioGeneration;
+    remoteRadioLoading = false;
+    remoteListeningActive = false;
+    remoteListeningPrivate = false;
+    remoteListeningStartedAtMs = 0;
+    remoteListeningDurationMs = 0;
+    clearRemoteLyrics();
     remoteSearchScheduled = false;
     remoteLoading = false;
     remoteError.clear();
@@ -550,6 +557,10 @@ void App::clearRemoteAccountState() {
 
 __unsafe void App::toggleRemoteLike(const std::string& videoId, bool liked) {
     if (!remoteAccount || !accountSignedIn || videoId.empty()) {
+        return;
+    }
+    if (!remoteEditEnabled) {
+        showStatus("Turn on Allow changes to YouTube Music in Settings first", 4000);
         return;
     }
     const auto id = videoId;
@@ -626,10 +637,60 @@ void App::playRemoteQueryRow(int64_t index) {
     if (index < 0 || index >= static_cast<int64_t>(remoteTrackRows.size())) {
         return;
     }
+    if (remoteRadioLoading) {
+        ++remoteRadioGeneration;
+        remoteRadioLoading = false;
+    }
     remoteQueue = remoteTrackRows;
     queueCount = static_cast<int64_t>(remoteQueue.size());
     remoteQueueActive = true;
     playRemoteQueueIndex(index, 0);
+}
+
+__unsafe void App::startRemoteRadio(const std::string& videoId) {
+    if (videoId.empty() || !remoteAccount || !accountSignedIn || remoteRadioLoading) {
+        return;
+    }
+    const auto generation = ++remoteRadioGeneration;
+    remoteRadioLoading = true;
+    showStatus("Starting radio...", 2000);
+    dirty = true;
+    const auto seedId = videoId;
+    worker.post([this, seedId, generation]() {
+        auto result = remoteAccount->watchPlaylist(
+            RemoteAccountDeps{*library, *remoteCredentials},
+            seedId,
+            true
+        );
+        postToMain([this, generation, seedId, result = std::move(result)]() {
+            if (generation != remoteRadioGeneration) {
+                return;
+            }
+            remoteRadioLoading = false;
+            if (!result.has_value()) {
+                showStatus("Radio failed: " + result.error().message, 5000);
+                dirty = true;
+                return;
+            }
+            if (result->tracks.empty()) {
+                showStatus("No radio tracks available", 3000);
+                dirty = true;
+                return;
+            }
+            remoteQueue = std::move(result->tracks);
+            remoteQueueActive = true;
+            queueCount = static_cast<int64_t>(remoteQueue.size());
+            int64_t startIndex = 0;
+            for (size_t index = 0; index < remoteQueue.size(); ++index) {
+                if (remoteQueue[index].id == seedId) {
+                    startIndex = static_cast<int64_t>(index);
+                    break;
+                }
+            }
+            playRemoteQueueIndex(startIndex, 0);
+            dirty = true;
+        });
+    });
 }
 
 __unsafe void App::playRemoteQueueIndex(int64_t index, int64_t startPositionMs) {
@@ -637,6 +698,10 @@ __unsafe void App::playRemoteQueueIndex(int64_t index, int64_t startPositionMs) 
         index >= static_cast<int64_t>(remoteQueue.size())) {
         showStatus("Not signed in to YouTube Music", 4000);
         return;
+    }
+    if (remoteRadioLoading) {
+        ++remoteRadioGeneration;
+        remoteRadioLoading = false;
     }
     finishListeningSession();
     const auto& track = remoteQueue[static_cast<size_t>(index)];
@@ -654,6 +719,11 @@ __unsafe void App::playRemoteQueueIndex(int64_t index, int64_t startPositionMs) 
     currentRemoteId = track.id;
     currentRemoteLiked = isRemoteLiked(currentRemoteId);
     currentRemoteArtworkUrl = track.thumbnailUrl;
+    clearRemoteLyrics();
+    remoteListeningActive = true;
+    remoteListeningPrivate = privateSession;
+    remoteListeningStartedAtMs = unixMsNow();
+    remoteListeningDurationMs = track.durationMs;
     remotePlaybackLoading = true;
     const auto generation = ++remotePlaybackGeneration;
     if (engine) {
@@ -670,12 +740,117 @@ __unsafe void App::playRemoteQueueIndex(int64_t index, int64_t startPositionMs) 
     });
 }
 
+__unsafe void App::finishRemoteListeningSession() {
+    if (!remoteListeningActive) {
+        return;
+    }
+    remoteListeningActive = false;
+    const auto remoteId = currentRemoteId;
+    const auto startedAtMs = remoteListeningStartedAtMs;
+    const auto engineDurationMs = engine ? engine->durationMs() : int64_t(0);
+    const auto durationMs =
+        remoteListeningDurationMs > 0 ? remoteListeningDurationMs : engineDurationMs;
+    const auto privateListening = remoteListeningPrivate;
+    remoteListeningStartedAtMs = 0;
+    remoteListeningDurationMs = 0;
+    remoteListeningPrivate = false;
+    if (remoteId.empty() || privateListening || privateSession || !remoteHistoryEnabled ||
+        !remoteAccount || !accountSignedIn) {
+        return;
+    }
+    const auto listenedMs = engine ? engine->listenedMs() : int64_t(0);
+    if (listenedMs <= 0) {
+        return;
+    }
+    worker.post([this, remoteId, startedAtMs, durationMs, listenedMs]() {
+        auto report = remoteAccount->recordListening(
+            RemoteAccountDeps{*library, *remoteCredentials},
+            remoteId,
+            startedAtMs,
+            durationMs,
+            listenedMs,
+            false
+        );
+        if (report.has_value()) {
+            (void)remoteAccount->submitHistoryReport(
+                RemoteAccountDeps{*library, *remoteCredentials},
+                *report
+            );
+        }
+    });
+}
+
+void App::clearRemoteLyrics() {
+    ++lyricsGeneration;
+    lyricsText.clear();
+    lyricsVideoId.clear();
+    lyricsError.clear();
+    lyricsLines.clear();
+    lyricsWrapWidth = -1.0f;
+    lyricsScroll = 0.0f;
+    lyricsOpen = false;
+    lyricsLoading = false;
+}
+
+__unsafe void App::requestRemoteLyrics() {
+    if (currentRemoteId.empty() || !remoteAccount || !accountSignedIn) {
+        showStatus("Play a YouTube Music track first", 3000);
+        return;
+    }
+    lyricsOpen = true;
+    lyricsScroll = 0.0f;
+    if (lyricsVideoId == currentRemoteId && !lyricsText.empty() && !lyricsLoading) {
+        dirty = true;
+        return;
+    }
+    lyricsVideoId = currentRemoteId;
+    lyricsText.clear();
+    lyricsError.clear();
+    lyricsLines.clear();
+    lyricsWrapWidth = -1.0f;
+    lyricsLoading = true;
+    dirty = true;
+    const auto videoId = currentRemoteId;
+    const auto generation = ++lyricsGeneration;
+    worker.post([this, videoId, generation]() {
+        auto result =
+            remoteAccount->lyricsForVideo(RemoteAccountDeps{*library, *remoteCredentials}, videoId);
+        postToMain([this, videoId, generation, result = std::move(result)]() {
+            if (generation != lyricsGeneration) {
+                return;
+            }
+            handleRemoteLyrics(videoId, std::move(result));
+        });
+    });
+}
+
+void App::handleRemoteLyrics(std::string videoId, Outcome<std::string> result) {
+    if (videoId != lyricsVideoId) {
+        return;
+    }
+    lyricsLoading = false;
+    if (result.has_value()) {
+        lyricsText = std::move(*result);
+        lyricsError.clear();
+        lyricsLines.clear();
+        lyricsWrapWidth = -1.0f;
+    } else {
+        lyricsText.clear();
+        lyricsError = result.error().message;
+    }
+    dirty = true;
+}
+
 void App::handleRemoteStreamResolved(int64_t generation, const Outcome<RemoteAudioStream>& result) {
     if (generation != remotePlaybackGeneration || !remoteQueueActive) {
         return;
     }
     remotePlaybackLoading = false;
     if (!result.has_value()) {
+        remoteListeningActive = false;
+        remoteListeningPrivate = false;
+        remoteListeningStartedAtMs = 0;
+        remoteListeningDurationMs = 0;
         showStatus("Cannot play: " + result.error().message, 6000);
         dirty = true;
         return;

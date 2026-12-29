@@ -51,6 +51,11 @@ struct RemoteAudioStream {
     int itag = 0;
 };
 
+struct RemoteWatchPlaylist {
+    std::vector<RemoteTrack> tracks;
+    std::string lyricsBrowseId;
+};
+
 struct YouTubeMusicCapabilities {
     bool search = true;
     bool browse = true;
@@ -89,6 +94,9 @@ class YouTubeMusicClient {
     Outcome<RemotePage> likedTracks(int limit = 100);
     Outcome<RemotePlaylistPage> playlists();
     Outcome<RemotePage> playlistTracks(const std::string& playlistId);
+    Outcome<RemoteWatchPlaylist> watchPlaylist(const std::string& videoId, bool radio = false);
+    Outcome<std::string> lyrics(const std::string& browseId);
+    Outcome<std::string> lyricsForVideo(const std::string& videoId);
     Outcome<RemoteAccount> account();
     Outcome<std::string> visitorId();
     Outcome<RemoteAudioStream>

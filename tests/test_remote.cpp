@@ -110,6 +110,106 @@ constexpr char kPlaylistsResponse[] = R"JSON({
   }
 })JSON";
 
+constexpr char kWatchPlaylistResponse[] = R"JSON({
+  "contents": {
+    "singleColumnMusicWatchNextResultsRenderer": {
+      "tabbedRenderer": {
+        "watchNextTabbedResultsRenderer": {
+          "tabs": [
+            {
+              "tabRenderer": {
+                "endpoint": {
+                  "browseEndpoint": {
+                    "browseId": "MPLYt_lyrics_1",
+                    "browseEndpointContextSupportedConfigs": {
+                      "browseEndpointContextMusicConfig": {
+                        "pageType": "MUSIC_PAGE_TYPE_TRACK_LYRICS"
+                      }
+                    }
+                  }
+                },
+                "content": {
+                  "musicQueueRenderer": {
+                    "content": {
+                      "playlistPanelRenderer": {
+                        "contents": [
+                          {
+                            "playlistPanelVideoRenderer": {
+                              "videoId": "vid1",
+                              "title": {"runs": [{"text": "Lanterns Out"}]},
+                              "longBylineText": {"runs": [
+                                {"text": "Ines Valado"},
+                                {"text": " \u2022 "},
+                                {"text": "Slow Harbour"}
+                              ]},
+                              "lengthText": {"runs": [{"text": "4:08"}]},
+                              "thumbnail": {"thumbnails": [
+                                {"url": "https://img.example/watch-small.jpg"},
+                                {"url": "https://img.example/watch-large.jpg"}
+                              ]}
+                            }
+                          },
+                          {
+                            "playlistPanelVideoWrapperRenderer": {
+                              "primaryRenderer": {
+                                "playlistPanelVideoRenderer": {
+                                  "videoId": "vid2",
+                                  "title": {"runs": [{"text": "Paper Moons"}]},
+                                  "shortBylineText": {"runs": [
+                                    {"text": "Oda Lindberg"},
+                                    {"text": " \u2022 "},
+                                    {"text": "3:21"}
+                                  ]}
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "playlistPanelVideoRenderer": {
+                              "videoId": "vid3",
+                              "title": {"runs": [{"text": "Unavailable"}]},
+                              "unplayableText": {"runs": [{"text": "Unavailable"}]}
+                            }
+                          },
+                          {
+                            "playlistPanelVideoRenderer": {
+                              "videoId": "vid1",
+                              "title": {"runs": [{"text": "Duplicate"}]}
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+})JSON";
+
+constexpr char kLyricsResponse[] = R"JSON({
+  "contents": {
+    "sectionListRenderer": {
+      "contents": [
+        {
+          "musicDescriptionShelfRenderer": {
+            "description": {
+              "runs": [
+                {"text": "First line\n"},
+                {"text": "Second line\nThird line"}
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+})JSON";
+
 __unsafe std::string headerValue(const LocalHttpServer::Request& request, const char* name) {
     const auto found = request.headers.find(name);
     return found == request.headers.end() ? std::string() : found->second;
@@ -286,6 +386,73 @@ MOTE_TEST(ytmusic_client_search_library_and_account) {
         requests[2].body.find("\"browseId\":\"FEmusic_liked_playlists\"") != std::string::npos
     );
     MOTE_CHECK(requests[3].body.find("\"browseId\":\"VLPL123\"") != std::string::npos);
+
+    server.stop();
+}
+
+MOTE_TEST(ytmusic_client_watch_radio_and_lyrics) {
+    LocalHttpServer server;
+    MOTE_REQUIRE(server.start([](const LocalHttpServer::Request& request) {
+        LocalHttpServer::Response response;
+        if (request.target.rfind("/youtubei/v1/next", 0) == 0) {
+            response.body = request.body.find("\"videoId\":\"no-lyrics\"") != std::string::npos
+                ? R"({"contents":{}})"
+                : kWatchPlaylistResponse;
+        } else if (request.target.rfind("/youtubei/v1/browse", 0) == 0) {
+            if (request.body.find("\"browseId\":\"MPLYt_lyrics_1\"") != std::string::npos) {
+                response.body = kLyricsResponse;
+            } else {
+                response.status = 400;
+            }
+        } else {
+            response.status = 404;
+        }
+        return response;
+    }));
+
+    HttpClient http(true);
+    YouTubeMusicConfig config;
+    config.baseUrl = server.baseUrl();
+    YouTubeMusicClient client(http, config, "secret-token");
+
+    auto radio = client.watchPlaylist("vid1", true);
+    MOTE_REQUIRE(radio.has_value());
+    MOTE_REQUIRE(radio->tracks.size() == 2);
+    MOTE_CHECK_EQ(radio->tracks[0].id, std::string("vid1"));
+    MOTE_CHECK_EQ(radio->tracks[0].title, std::string("Lanterns Out"));
+    MOTE_CHECK_EQ(radio->tracks[0].artist, std::string("Ines Valado"));
+    MOTE_CHECK_EQ(radio->tracks[0].album, std::string("Slow Harbour"));
+    MOTE_CHECK_EQ(radio->tracks[0].durationMs, int64_t(248000));
+    MOTE_CHECK_EQ(
+        radio->tracks[0].thumbnailUrl,
+        std::string("https://img.example/watch-large.jpg")
+    );
+    MOTE_CHECK_EQ(radio->tracks[1].id, std::string("vid2"));
+    MOTE_CHECK_EQ(radio->tracks[1].title, std::string("Paper Moons"));
+    MOTE_CHECK_EQ(radio->tracks[1].artist, std::string("Oda Lindberg"));
+    MOTE_CHECK_EQ(radio->tracks[1].durationMs, int64_t(201000));
+    MOTE_CHECK_EQ(radio->lyricsBrowseId, std::string("MPLYt_lyrics_1"));
+
+    auto lyrics = client.lyricsForVideo("vid1");
+    MOTE_REQUIRE(lyrics.has_value());
+    MOTE_CHECK_EQ(*lyrics, std::string("First line\nSecond line\nThird line"));
+    MOTE_CHECK(!client.lyricsForVideo("no-lyrics").has_value());
+
+    const auto requests = server.requests();
+    MOTE_REQUIRE(requests.size() == 4);
+    MOTE_CHECK(requests[0].target.rfind("/youtubei/v1/next", 0) == 0);
+    MOTE_CHECK(requests[0].body.find("\"videoId\":\"vid1\"") != std::string::npos);
+    MOTE_CHECK(requests[0].body.find("\"playlistId\":\"RDAMVMvid1\"") != std::string::npos);
+    MOTE_CHECK(requests[0].body.find("\"params\":\"wAEB\"") != std::string::npos);
+    MOTE_CHECK(
+        requests[1].body.find("\"watchEndpointMusicSupportedConfigs\"") != std::string::npos
+    );
+    MOTE_CHECK(requests[1].body.find("\"params\"") == std::string::npos);
+    MOTE_CHECK(requests[2].target.rfind("/youtubei/v1/browse", 0) == 0);
+    MOTE_CHECK(requests[2].body.find("\"browseId\":\"MPLYt_lyrics_1\"") != std::string::npos);
+    for (const auto& request : requests) {
+        MOTE_CHECK_EQ(headerValue(request, "authorization"), std::string("Bearer secret-token"));
+    }
 
     server.stop();
 }

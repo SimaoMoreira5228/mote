@@ -135,6 +135,11 @@ std::optional<RemoteSession> RemoteAccountService::session() const {
     return RemoteSession{sessionAccountId, sessionDisplayName};
 }
 
+bool RemoteAccountService::editsEnabled(RemoteAccountDeps deps) const {
+    auto setting = deps.library().getSetting("remote_edit_enabled");
+    return setting.has_value() && setting->has_value() && **setting == "1";
+}
+
 Outcome<YouTubeMusicAuth> RemoteAccountService::activeAuth(RemoteAccountDeps deps) {
     if (sessionAccountId.empty()) {
         return failure("not signed in");
@@ -468,6 +473,41 @@ Outcome<RemotePage> RemoteAccountService::playlistTracks(
     return page;
 }
 
+Outcome<RemoteWatchPlaylist> RemoteAccountService::watchPlaylist(
+    RemoteAccountDeps deps,
+    const std::string& videoId,
+    bool radio
+) {
+    if (sessionAccountId.empty()) {
+        return failure("not signed in");
+    }
+    if (videoId.empty()) {
+        return failure("invalid watch playlist request");
+    }
+    auto auth = activeAuth(deps);
+    if (!auth.has_value()) {
+        return std::unexpected(auth.error());
+    }
+    YouTubeMusicClient client(http, config, *auth);
+    return client.watchPlaylist(videoId, radio);
+}
+
+Outcome<std::string>
+RemoteAccountService::lyricsForVideo(RemoteAccountDeps deps, const std::string& videoId) {
+    if (sessionAccountId.empty()) {
+        return failure("not signed in");
+    }
+    if (videoId.empty()) {
+        return failure("invalid lyrics request");
+    }
+    auto auth = activeAuth(deps);
+    if (!auth.has_value()) {
+        return std::unexpected(auth.error());
+    }
+    YouTubeMusicClient client(http, config, *auth);
+    return client.lyricsForVideo(videoId);
+}
+
 Outcome<RemoteAudioStream> RemoteAccountService::resolveAudioStream(const std::string& videoId) {
     if (sessionAccountId.empty()) {
         return failure("not signed in");
@@ -740,6 +780,9 @@ RemoteAccountService::setLiked(RemoteAccountDeps deps, const std::string& videoI
     if (sessionAccountId.empty()) {
         return failure("not signed in");
     }
+    if (!editsEnabled(deps)) {
+        return failure("YouTube Music changes are disabled in Settings");
+    }
     if (!capabilityFlags.likes || videoId.empty()) {
         return failure("invalid like request");
     }
@@ -757,6 +800,9 @@ Outcome<void> RemoteAccountService::addTrackToPlaylist(
 ) {
     if (sessionAccountId.empty()) {
         return failure("not signed in");
+    }
+    if (!editsEnabled(deps)) {
+        return failure("YouTube Music changes are disabled in Settings");
     }
     if (!capabilityFlags.playlists || playlistId.empty() || videoId.empty()) {
         return failure("invalid playlist edit request");
@@ -776,6 +822,9 @@ Outcome<void> RemoteAccountService::removeTrackFromPlaylist(
     if (sessionAccountId.empty()) {
         return failure("not signed in");
     }
+    if (!editsEnabled(deps)) {
+        return failure("YouTube Music changes are disabled in Settings");
+    }
     if (!capabilityFlags.playlists || playlistId.empty() || videoId.empty()) {
         return failure("invalid playlist edit request");
     }
@@ -791,6 +840,9 @@ RemoteAccountService::deletePlaylist(RemoteAccountDeps deps, const std::string& 
     if (sessionAccountId.empty()) {
         return failure("not signed in");
     }
+    if (!editsEnabled(deps)) {
+        return failure("YouTube Music changes are disabled in Settings");
+    }
     if (!capabilityFlags.playlists || playlistId.empty()) {
         return failure("invalid playlist request");
     }
@@ -804,6 +856,9 @@ RemoteAccountService::deletePlaylist(RemoteAccountDeps deps, const std::string& 
 Outcome<void> RemoteAccountService::retryOperation(RemoteAccountDeps deps, int64_t operationId) {
     if (sessionAccountId.empty()) {
         return failure("not signed in");
+    }
+    if (!editsEnabled(deps)) {
+        return failure("YouTube Music changes are disabled in Settings");
     }
     Statement statement(
         deps.library().database(),
@@ -933,6 +988,12 @@ Outcome<void> RemoteAccountService::submitHistoryReport(RemoteAccountDeps deps, 
     if (sessionAccountId.empty()) {
         return failure("not signed in");
     }
+    {
+        auto setting = deps.library().getSetting("remote_history_enabled");
+        if (!setting.has_value() || !setting->has_value() || **setting != "1") {
+            return failure("history reporting is disabled in Settings");
+        }
+    }
     std::string remoteId;
     int64_t listenedMs = 0;
     {
@@ -988,6 +1049,12 @@ Outcome<void> RemoteAccountService::retryHistoryReport(RemoteAccountDeps deps, i
         return failure("not signed in");
     }
     {
+        auto setting = deps.library().getSetting("remote_history_enabled");
+        if (!setting.has_value() || !setting->has_value() || **setting != "1") {
+            return failure("history reporting is disabled in Settings");
+        }
+    }
+    {
         auto& db = deps.library().database();
         Statement reset(
             db,
@@ -1036,6 +1103,45 @@ RemoteAccountService::historyReports(RemoteAccountDeps deps) const {
         reports.push_back(std::move(report));
     }
     return reports;
+}
+
+Outcome<void> RemoteAccountService::discardPendingHistory(RemoteAccountDeps deps) {
+    if (sessionAccountId.empty()) {
+        return {};
+    }
+    auto& db = deps.library().database();
+    Statement statement(
+        db,
+        "DELETE FROM remote_history_reports "
+        "WHERE account_id = ? AND state != 'sent';"
+    );
+    if (!statement.valid()) {
+        return failure(statement.error());
+    }
+    statement.bind(1, sessionAccountId);
+    if (statement.step() != SQLITE_DONE) {
+        return failure(statement.error());
+    }
+    return {};
+}
+
+Outcome<void> RemoteAccountService::discardPendingEdits(RemoteAccountDeps deps) {
+    if (sessionAccountId.empty()) {
+        return {};
+    }
+    auto& db = deps.library().database();
+    Statement statement(
+        db,
+        "DELETE FROM remote_pending_ops WHERE account_id = ? AND state != 'confirmed';"
+    );
+    if (!statement.valid()) {
+        return failure(statement.error());
+    }
+    statement.bind(1, sessionAccountId);
+    if (statement.step() != SQLITE_DONE) {
+        return failure(statement.error());
+    }
+    return {};
 }
 
 }

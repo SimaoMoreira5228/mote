@@ -17,6 +17,7 @@ void drawPauseIcon(Renderer& renderer, Rect area, Color color);
 void drawPreviousIcon(Renderer& renderer, Rect area, Color color);
 void drawNextIcon(Renderer& renderer, Rect area, Color color);
 void drawQueueIcon(Renderer& renderer, Rect area, Color color);
+void drawRadioIcon(Renderer& renderer, Rect area, Color color);
 void drawSearchIcon(Renderer& renderer, Rect area, Color color);
 void drawPlaceholderArtwork(Renderer& renderer, Rect area, uint64_t seed);
 

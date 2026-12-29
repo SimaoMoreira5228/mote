@@ -26,6 +26,7 @@ constexpr uint32_t kSettingsOAuthToggleButton = 222;
 constexpr uint32_t kSettingsBrowserProfileGroup = 223;
 constexpr uint32_t kSettingsOpenMusicBrowserButton = 224;
 constexpr uint32_t kSettingsDownloadFolderButton = 225;
+constexpr uint32_t kNowLyricsButton = 230;
 
 uint64_t seedFromText(std::string_view text) {
     uint64_t hash = 1469598103934665603ULL;
@@ -99,6 +100,107 @@ uint64_t seedFromParts(std::string_view first, std::string_view second, std::str
     return hash;
 }
 
+#if defined(MOTE_HAVE_CURL)
+void appendWrappedPiece(
+    Ui& ui,
+    const std::string& piece,
+    float width,
+    float fontSize,
+    std::vector<std::string>& lines,
+    std::string& line
+) {
+    if (piece.empty()) {
+        return;
+    }
+    if (line.empty()) {
+        line = piece;
+        return;
+    }
+    const std::string candidate = line + " " + piece;
+    if (ui.measureWidth(candidate, fontSize) <= width) {
+        line = candidate;
+    } else {
+        lines.push_back(line);
+        line = piece;
+    }
+}
+
+void appendWrappedWord(
+    Ui& ui,
+    const std::string& word,
+    float width,
+    float fontSize,
+    std::vector<std::string>& lines,
+    std::string& line
+) {
+    if (word.empty()) {
+        return;
+    }
+    if (ui.measureWidth(word, fontSize) <= width) {
+        appendWrappedPiece(ui, word, width, fontSize, lines, line);
+        return;
+    }
+
+    std::string piece;
+    for (const auto character : word) {
+        std::string candidate = piece;
+        candidate.push_back(character);
+        if (!piece.empty() && ui.measureWidth(candidate, fontSize) > width) {
+            appendWrappedPiece(ui, piece, width, fontSize, lines, line);
+            piece.assign(1, character);
+        } else {
+            piece = std::move(candidate);
+        }
+    }
+    appendWrappedPiece(ui, piece, width, fontSize, lines, line);
+}
+
+std::vector<std::string>
+wrapLyricsText(Ui& ui, std::string_view text, float width, float fontSize) {
+    std::vector<std::string> lines;
+    const float safeWidth = std::max(60.0f, width);
+    size_t offset = 0;
+    while (offset <= text.size()) {
+        const auto newline = text.find('\n', offset);
+        const auto raw = text.substr(
+            offset,
+            newline == std::string_view::npos ? std::string_view::npos : newline - offset
+        );
+        std::string line;
+        size_t cursor = 0;
+        while (cursor < raw.size()) {
+            while (cursor < raw.size() && (raw[cursor] == ' ' || raw[cursor] == '\t')) {
+                ++cursor;
+            }
+            const auto start = cursor;
+            while (cursor < raw.size() && raw[cursor] != ' ' && raw[cursor] != '\t') {
+                ++cursor;
+            }
+            if (cursor > start) {
+                appendWrappedWord(
+                    ui,
+                    std::string(raw.substr(start, cursor - start)),
+                    safeWidth,
+                    fontSize,
+                    lines,
+                    line
+                );
+            }
+        }
+        if (!line.empty()) {
+            lines.push_back(std::move(line));
+        } else if (raw.empty()) {
+            lines.emplace_back();
+        }
+        if (newline == std::string_view::npos) {
+            break;
+        }
+        offset = newline + 1;
+    }
+    return lines;
+}
+#endif
+
 bool drawQueueRow(
     Ui& ui,
     const Theme& theme,
@@ -156,6 +258,12 @@ bool drawQueueRow(
 }
 
 void App::drawNowPlayingView(Rect area) {
+#if defined(MOTE_HAVE_CURL)
+    if (lyricsOpen && !currentRemoteId.empty() && lyricsVideoId == currentRemoteId) {
+        drawLyricsPanel(area);
+        return;
+    }
+#endif
     const bool compact = ui.renderer().width() < 900;
     const float padding = compact ? 20.0f : 28.0f;
     const float left = area.x + padding;
@@ -170,6 +278,33 @@ void App::drawNowPlayingView(Rect area) {
     artSize = std::min(artSize, maxArtHeight);
     const Rect artRect{left, top, artSize, artSize};
     nowArtworkRect = artRect;
+
+#if defined(MOTE_HAVE_CURL)
+    if (!currentRemoteId.empty()) {
+        const Rect lyricsButton{right - 96.0f, top, 96.0f, 36.0f};
+        if (lyricsButton.x >= artRect.right() + 12.0f) {
+            const bool hovered = lyricsButton.contains(ui.input.mouseX, ui.input.mouseY);
+            ui.renderer().fillRoundedRect(
+                lyricsButton,
+                6.0f,
+                hovered ? mix(theme.panel, theme.ink, 0.08f) : theme.panel
+            );
+            const uint64_t lyricsId = widgetId(kNowLyricsButton);
+            if (ui.buttonBehavior(lyricsId, lyricsButton)) {
+                requestRemoteLyrics();
+            }
+            ui.drawTextMidY(
+                lyricsButton.x + 16.0f,
+                lyricsButton.y + lyricsButton.h * 0.5f,
+                "Lyrics",
+                theme.ink,
+                13.0f,
+                true
+            );
+            ui.drawFocusRing(lyricsId, lyricsButton);
+        }
+    }
+#endif
 
     if (currentItem.has_value()) {
         const auto seed =
@@ -323,6 +458,92 @@ void App::drawNowPlayingView(Rect area) {
     ui.renderer().clearClip();
 }
 
+#if defined(MOTE_HAVE_CURL)
+void App::drawLyricsPanel(Rect area) {
+    const bool compact = ui.renderer().width() < 900;
+    const float left = area.x + (compact ? 20.0f : 24.0f);
+    const float right = area.right() - (compact ? 20.0f : 40.0f);
+    const float top = area.y + (compact ? 16.0f : 24.0f);
+
+    ui.drawText(left, top, "Lyrics", theme.ink, 32.0f, true);
+    const Rect closeRect{right - 84.0f, top + 4.0f, 84.0f, 36.0f};
+    const bool closeHovered = closeRect.contains(ui.input.mouseX, ui.input.mouseY);
+    ui.renderer().fillRoundedRect(
+        closeRect,
+        6.0f,
+        closeHovered ? mix(theme.panel, theme.ink, 0.08f) : theme.panel
+    );
+    const uint64_t closeId = widgetId(kNowLyricsButton, 0, 1);
+    if (ui.buttonBehavior(closeId, closeRect)) {
+        lyricsOpen = false;
+        lyricsScroll = 0.0f;
+        dirty = true;
+    }
+    ui.drawTextMidY(
+        closeRect.x + 16.0f,
+        closeRect.y + closeRect.h * 0.5f,
+        "Close",
+        theme.ink,
+        13.0f,
+        true
+    );
+    ui.drawFocusRing(closeId, closeRect);
+
+    if (currentItem.has_value()) {
+        const std::string subtitle = currentItem->title + " - " + currentItem->artist;
+        ui.drawEllipsized(
+            Rect{left, top + 42.0f, std::max(0.0f, right - left - 96.0f), 20.0f},
+            subtitle,
+            theme.mute,
+            14.0f
+        );
+    }
+
+    const Rect body{left, top + 76.0f, right - left, area.bottom() - top - 76.0f - 16.0f};
+    if (body.h <= 0.0f) {
+        return;
+    }
+    if (lyricsLoading) {
+        ui.drawText(body.x, body.y + 16.0f, "Loading lyrics...", theme.mute, 16.0f);
+        return;
+    }
+    if (!lyricsError.empty()) {
+        ui.drawEllipsized(
+            Rect{body.x, body.y + 12.0f, body.w, 24.0f},
+            lyricsError,
+            theme.err,
+            15.0f
+        );
+        return;
+    }
+    if (lyricsText.empty()) {
+        ui.drawText(body.x, body.y + 16.0f, "No lyrics for this track.", theme.mute, 16.0f);
+        return;
+    }
+
+    const float wrapWidth = std::max(120.0f, body.w);
+    if (lyricsWrapWidth != wrapWidth) {
+        lyricsLines = wrapLyricsText(ui, lyricsText, wrapWidth, 18.0f);
+        lyricsWrapWidth = wrapWidth;
+    }
+    const float lineHeight = std::max(24.0f, ui.lineHeight(18.0f) + 4.0f);
+    const float totalHeight = static_cast<float>(lyricsLines.size()) * lineHeight;
+    const float maxScroll = std::max(0.0f, totalHeight - body.h);
+    lyricsScroll = std::clamp(lyricsScroll, 0.0f, maxScroll);
+    ui.renderer().setClip(body);
+    for (size_t index = 0; index < lyricsLines.size(); ++index) {
+        const float y = body.y + static_cast<float>(index) * lineHeight - lyricsScroll;
+        if (y + lineHeight < body.y || y > body.bottom()) {
+            continue;
+        }
+        if (!lyricsLines[index].empty()) {
+            ui.drawText(body.x, y, lyricsLines[index], theme.ink, 18.0f);
+        }
+    }
+    ui.renderer().clearClip();
+}
+#endif
+
 void App::drawSettingsView(Rect area) {
     const bool compact = ui.renderer().width() < 900;
     const float left = area.x + (compact ? 20.0f : 24.0f);
@@ -332,7 +553,7 @@ void App::drawSettingsView(Rect area) {
 
     ui.renderer().setClip(area);
 
-    const float contentHeight = 1274.0f + static_cast<float>(scanFolders.size()) * 42.0f +
+    const float contentHeight = 1338.0f + static_cast<float>(scanFolders.size()) * 42.0f +
         static_cast<float>(browserProfiles.size()) * 40.0f;
     const float maxScroll = std::max(0.0f, contentHeight - (area.bottom() - top));
     contentScroll = std::clamp(contentScroll, 0.0f, maxScroll);
@@ -633,6 +854,11 @@ void App::drawSettingsView(Rect area) {
         int action;
     };
     SwitchRow switches[] = {
+        {"Allow changes to YouTube Music",
+         "Likes and playlist edits are sent to your account. Off keeps it read-only.",
+         &remoteEditEnabled,
+         "remote_edit_enabled",
+         0},
         {"Add listening to YouTube Music history",
          "Only songs you actually hear. This shares them with the service.",
          &remoteHistoryEnabled,
@@ -688,6 +914,24 @@ void App::drawSettingsView(Rect area) {
                 }
 #endif
             }
+#if defined(MOTE_HAVE_CURL)
+            if ((row.value == &privateSession && privateSession) ||
+                (row.value == &remoteHistoryEnabled && !remoteHistoryEnabled)) {
+                finishRemoteListeningSession();
+            }
+            if (row.value == &remoteEditEnabled && !remoteEditEnabled && library && remoteAccount &&
+                remoteCredentials) {
+                (void)remoteAccount->discardPendingEdits(
+                    RemoteAccountDeps{*library, *remoteCredentials}
+                );
+            }
+            if (row.value == &remoteHistoryEnabled && !remoteHistoryEnabled && library &&
+                remoteAccount && remoteCredentials) {
+                (void)remoteAccount->discardPendingHistory(
+                    RemoteAccountDeps{*library, *remoteCredentials}
+                );
+            }
+#endif
             dirty = true;
         }
         ui.drawText(left + 4.0f, y + 12.0f, row.label, theme.ink, 14.0f, true);

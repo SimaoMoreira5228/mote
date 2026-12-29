@@ -183,6 +183,33 @@ void drawQueueIcon(Renderer& renderer, Rect area, Color color) {
     );
 }
 
+void drawRadioIcon(Renderer& renderer, Rect area, Color color) {
+    const float thickness = std::max(1.4f, area.w * 0.08f);
+    const Point center{area.x + area.w * 0.5f, area.y + area.h * 0.68f};
+    const float dot = std::min(area.w, area.h) * 0.13f;
+    renderer.fillCircle(Rect{center.x - dot * 0.5f, center.y - dot * 0.5f, dot, dot}, color);
+    const float baseRadius = std::min(area.w, area.h) * 0.24f;
+    for (int ring = 1; ring <= 2; ++ring) {
+        const float radius = baseRadius * static_cast<float>(ring);
+        constexpr int kSegments = 10;
+        constexpr float kStartAngle = -2.6f;
+        constexpr float kEndAngle = -0.54f;
+        Point previous{};
+        for (int segment = 0; segment <= kSegments; ++segment) {
+            const float t = static_cast<float>(segment) / static_cast<float>(kSegments);
+            const float angle = kStartAngle + (kEndAngle - kStartAngle) * t;
+            const Point current{
+                center.x + std::cos(angle) * radius,
+                center.y + std::sin(angle) * radius,
+            };
+            if (segment > 0) {
+                renderer.drawLine(previous, current, color, thickness);
+            }
+            previous = current;
+        }
+    }
+}
+
 void drawSearchIcon(Renderer& renderer, Rect area, Color color) {
     const float thickness = std::max(1.4f, area.w * 0.08f);
     const Point center{area.x + area.w * 0.43f, area.y + area.h * 0.43f};

@@ -356,6 +356,60 @@ Outcome<RemotePage> YouTubeMusicClient::playlistTracks(const std::string& playli
     return parseTracksPage(*response, 200);
 }
 
+Outcome<RemoteWatchPlaylist>
+YouTubeMusicClient::watchPlaylist(const std::string& videoId, bool radio) {
+    if (!capabilityFlags.browse || videoId.empty()) {
+        return failure("invalid watch playlist request");
+    }
+    const auto watchPlaylistId = "RDAMVM" + videoId;
+    auto response =
+        post("next", [videoId, watchPlaylistId, radio](JsonWriter& writer, JsonNode root) {
+            (void)writer.addBool(root, "enablePersistentPlaylistPanel", true);
+            (void)writer.addBool(root, "isAudioOnly", true);
+            (void)writer.addString(root, "tunerSettingValue", "AUTOMIX_SETTING_NORMAL");
+            (void)writer.addString(root, "videoId", videoId);
+            (void)writer.addString(root, "playlistId", watchPlaylistId);
+            if (radio) {
+                (void)writer.addString(root, "params", "wAEB");
+            } else {
+                const auto supported = writer.newObject();
+                const auto musicConfig = writer.newObject();
+                (void)writer.addBool(musicConfig, "hasPersistentPlaylistPanel", true);
+                (void)writer.addString(musicConfig, "musicVideoType", "MUSIC_VIDEO_TYPE_ATV");
+                (void)writer.addNode(supported, "watchEndpointMusicConfig", musicConfig);
+                (void)writer.addNode(root, "watchEndpointMusicSupportedConfigs", supported);
+            }
+        });
+    if (!response.has_value()) {
+        return std::unexpected(response.error());
+    }
+    return parseWatchPlaylistResponse(*response);
+}
+
+Outcome<std::string> YouTubeMusicClient::lyrics(const std::string& browseId) {
+    if (!capabilityFlags.browse || browseId.empty()) {
+        return failure("invalid lyrics request");
+    }
+    auto response = post("browse", [browseId](JsonWriter& writer, JsonNode root) {
+        (void)writer.addString(root, "browseId", browseId);
+    });
+    if (!response.has_value()) {
+        return std::unexpected(response.error());
+    }
+    return parseLyricsResponse(*response);
+}
+
+Outcome<std::string> YouTubeMusicClient::lyricsForVideo(const std::string& videoId) {
+    auto watch = watchPlaylist(videoId, false);
+    if (!watch.has_value()) {
+        return std::unexpected(watch.error());
+    }
+    if (watch->lyricsBrowseId.empty()) {
+        return failure("lyrics unavailable for this track");
+    }
+    return lyrics(watch->lyricsBrowseId);
+}
+
 Outcome<RemoteAccount> YouTubeMusicClient::account() {
     auto response = post("account/account_menu", {});
     if (!response.has_value()) {

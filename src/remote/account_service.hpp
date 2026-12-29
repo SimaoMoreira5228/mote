@@ -91,6 +91,9 @@ class RemoteAccountService {
     Outcome<RemotePlaylistPage> playlists(RemoteAccountDeps deps);
     Outcome<RemotePage>
     playlistTracks(RemoteAccountDeps deps, const std::string& playlistId, int limit = 200);
+    Outcome<RemoteWatchPlaylist>
+    watchPlaylist(RemoteAccountDeps deps, const std::string& videoId, bool radio = false);
+    Outcome<std::string> lyricsForVideo(RemoteAccountDeps deps, const std::string& videoId);
     Outcome<RemoteAudioStream> resolveAudioStream(const std::string& videoId);
 
     Outcome<void> putCache(
@@ -139,8 +142,11 @@ class RemoteAccountService {
     Outcome<void> submitHistoryReport(RemoteAccountDeps deps, int64_t reportId);
     Outcome<void> retryHistoryReport(RemoteAccountDeps deps, int64_t reportId);
     std::vector<RemoteHistoryReport> historyReports(RemoteAccountDeps deps) const;
+    Outcome<void> discardPendingHistory(RemoteAccountDeps deps);
+    Outcome<void> discardPendingEdits(RemoteAccountDeps deps);
 
   private:
+    bool editsEnabled(RemoteAccountDeps deps) const;
     Outcome<YouTubeMusicAuth> activeAuth(RemoteAccountDeps deps);
     Outcome<void> activateSession(
         RemoteAccountDeps deps,

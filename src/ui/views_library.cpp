@@ -16,6 +16,7 @@ constexpr uint32_t kTrackLikeGroup = 102;
 constexpr uint32_t kPlayAllButton = 103;
 constexpr uint32_t kAddPlayingButton = 104;
 constexpr uint32_t kTrackDownloadGroup = 106;
+constexpr uint32_t kTrackRadioGroup = 107;
 constexpr uint32_t kAlbumCardGroup = 110;
 constexpr uint32_t kArtistRowGroup = 111;
 
@@ -212,9 +213,11 @@ void App::drawTrackTable(Rect body, const TrackQuery& query, int64_t total, bool
     const bool remoteColumns = false;
 #endif
     const float downloadWidth = remoteColumns ? 38.0f : 0.0f;
+    const float radioWidth = remoteColumns ? 38.0f : 0.0f;
     const bool albumVisible = showAlbumColumn && body.w >= 780.0f;
     const float albumWidth = albumVisible ? body.w * 0.23f : 0.0f;
-    const float titleWidth = body.w - albumWidth - likeWidth - downloadWidth - timeWidth;
+    const float titleWidth =
+        body.w - albumWidth - likeWidth - downloadWidth - radioWidth - timeWidth;
     const float titleTextLeft = body.x + 80.0f;
 
     ui.drawText(body.x + 24.0f, body.y + 5.0f, "Title", theme.mute, 13.0f);
@@ -222,7 +225,7 @@ void App::drawTrackTable(Rect body, const TrackQuery& query, int64_t total, bool
         ui.drawText(body.x + titleWidth + 12.0f, body.y + 5.0f, "Album", theme.mute, 13.0f);
     }
     ui.drawText(
-        body.x + titleWidth + albumWidth + downloadWidth + likeWidth + 8.0f,
+        body.x + titleWidth + albumWidth + downloadWidth + radioWidth + likeWidth + 8.0f,
         body.y + 5.0f,
         "Time",
         theme.mute,
@@ -367,6 +370,8 @@ void App::drawTrackTable(Rect body, const TrackQuery& query, int64_t total, bool
 
         bool downloadClicked = false;
         bool overDownload = false;
+        bool radioClicked = false;
+        bool overRadio = false;
 #if defined(MOTE_HAVE_CURL)
         if (remoteRow) {
             const auto& remoteTrack = remoteTrackRows[static_cast<size_t>(index)];
@@ -397,11 +402,29 @@ void App::drawTrackTable(Rect body, const TrackQuery& query, int64_t total, bool
                 drawDownloadIcon(ui.renderer(), iconRect, iconColor);
             }
             ui.drawFocusRing(downloadId, downloadRect);
+
+            const Rect radioRect{downloadRect.x - radioWidth, rowY, radioWidth, kRowHeight};
+            overRadio = radioRect.contains(ui.input.mouseX, ui.input.mouseY);
+            if (overRadio) {
+                ui.renderer().fillRoundedRect(radioRect, 6.0f, theme.panel);
+            }
+            const uint64_t radioId = widgetId(kTrackRadioGroup, row->id);
+            if (ui.buttonBehavior(radioId, radioRect)) {
+                radioClicked = true;
+                startRemoteRadio(remoteTrack.id);
+            }
+            const Color radioColor = overRadio ? theme.ink : theme.mute;
+            drawRadioIcon(
+                ui.renderer(),
+                Rect{radioRect.x + 11.0f, radioRect.y + 18.0f, 16.0f, 16.0f},
+                radioColor
+            );
+            ui.drawFocusRing(radioId, radioRect);
         }
 #endif
 
         const uint64_t rowId = widgetId(kTrackRowGroup, index);
-        if (!heartClicked && !downloadClicked && !overDownload &&
+        if (!heartClicked && !downloadClicked && !overDownload && !radioClicked && !overRadio &&
             !heartRect.contains(ui.input.mouseX, ui.input.mouseY) &&
             ui.buttonBehavior(rowId, rowRect)) {
             playQueryRow(query, index, total);

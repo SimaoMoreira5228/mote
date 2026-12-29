@@ -66,6 +66,9 @@ void App::restorePlaybackState() {
 }
 
 void App::finishListeningSession() {
+#if defined(MOTE_HAVE_CURL)
+    finishRemoteListeningSession();
+#endif
     if (!listeningSessionActive) {
         return;
     }
@@ -84,6 +87,10 @@ void App::playQueueIndex(int64_t index, int64_t startPositionMs) {
     if (remoteQueueActive) {
         playRemoteQueueIndex(index, startPositionMs);
         return;
+    }
+    if (remoteRadioLoading) {
+        ++remoteRadioGeneration;
+        remoteRadioLoading = false;
     }
 #endif
     if (!library || !engine) {
@@ -121,6 +128,7 @@ void App::playQueueIndex(int64_t index, int64_t startPositionMs) {
     currentRemoteId.clear();
     currentRemoteLiked = false;
     currentRemoteArtworkUrl.clear();
+    clearRemoteLyrics();
 #endif
     currentItem = **item;
     queueIndex = index;

@@ -113,10 +113,12 @@ __unsafe Outcome<void> App::initialize() {
     auto& credentialStore = *remoteCredentials;
     auto& httpClient = *remoteHttp;
     Library& openedLibrary = *library;
+    YouTubeMusicConfig accountConfig;
+    accountConfig.allowHistoryReporting = true;
     remoteAccount = std::make_unique<RemoteAccountService>(
         openedLibrary,
         httpClient,
-        YouTubeMusicConfig{},
+        accountConfig,
         credentialStore
     );
     if (auto session = remoteAccount->session(); session.has_value()) {
@@ -230,6 +232,7 @@ void App::loadSettings() {
     remoteArtworkEnabled = settingOrDefault(lib, "remote_artwork", "1") == "1";
     historyEnabled = settingOrDefault(lib, "history_enabled", "1") == "1";
     remoteHistoryEnabled = settingOrDefault(lib, "remote_history_enabled", "0") == "1";
+    remoteEditEnabled = settingOrDefault(lib, "remote_edit_enabled", "0") == "1";
     autoplayEnabled = settingOrDefault(lib, "autoplay", "0") == "1";
     rendererPreference = settingOrDefault(lib, "renderer", "software");
     oauthClientId = settingOrDefault(lib, "oauth_client_id", "");

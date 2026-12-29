@@ -13,6 +13,8 @@ Outcome<std::vector<RemoteTrack>>
 parseSearchTracksResponse(const HttpResponse& response, int limit);
 Outcome<RemotePage> parseTracksPage(const HttpResponse& response, int limit);
 Outcome<RemotePlaylistPage> parsePlaylistsResponse(const HttpResponse& response);
+Outcome<RemoteWatchPlaylist> parseWatchPlaylistResponse(const HttpResponse& response);
+Outcome<std::string> parseLyricsResponse(const HttpResponse& response);
 Outcome<RemoteAccount> parseAccountResponse(const HttpResponse& response);
 Outcome<std::string> parseVisitorDataResponse(const HttpResponse& response);
 Outcome<RemoteAudioStream>
