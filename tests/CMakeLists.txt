@@ -34,12 +34,16 @@ if(DBUS_RUN_SESSION AND BUSCTL)
 endif()
 find_program(XVFB_RUN xvfb-run)
 find_program(XDOTOOL xdotool)
-if(XVFB_RUN AND XDOTOOL)
+find_program(PYTHON3 python3)
+if(XVFB_RUN AND XDOTOOL AND PYTHON3)
     add_test(
         NAME ui_smoke
         COMMAND ${XVFB_RUN} -a -s "-screen 0 1280x720x24"
             sh ${CMAKE_CURRENT_SOURCE_DIR}/ui_smoke.sh
-            $<TARGET_FILE:mote> ${CMAKE_CURRENT_SOURCE_DIR}/fixtures
+            $<TARGET_FILE:mote>
+            ${CMAKE_CURRENT_SOURCE_DIR}/fixtures
+            ${CMAKE_CURRENT_SOURCE_DIR}/ui_smoke_seed.py
+            ${PYTHON3}
     )
-    set_tests_properties(ui_smoke PROPERTIES TIMEOUT 30)
+    set_tests_properties(ui_smoke PROPERTIES TIMEOUT 90)
 endif()
