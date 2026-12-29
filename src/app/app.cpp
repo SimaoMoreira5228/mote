@@ -883,6 +883,12 @@ __unsafe int App::run() {
         options.exitAfterMs > 0 ? runStartMs + static_cast<int64_t>(options.exitAfterMs) : 0;
     while (running) {
         updateTextInputState();
+        if (options.stressBenchmark) {
+            serviceStressBenchmark();
+            if (!running) {
+                break;
+            }
+        }
 #if defined(MOTE_HAVE_CURL)
         serviceOAuth();
         if (remoteSearchScheduled && monotonicMs() >= remoteSearchDueMs) {
@@ -936,6 +942,10 @@ __unsafe int App::run() {
             }
         }
 #endif
+        if (options.stressBenchmark) {
+            const int stressTimeout = stressWaitMs();
+            timeoutMs = timeoutMs < 0 ? stressTimeout : std::min(timeoutMs, stressTimeout);
+        }
 
         SDL_Event event{};
         const bool hasEvent =

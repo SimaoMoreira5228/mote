@@ -61,6 +61,7 @@ add_library(mote_lib STATIC
     library/library_collections.cpp
     app/app.cpp
     app/app_actions.cpp
+    app/app_benchmark.cpp
     app/app_download.cpp
     app/app_events.cpp
     app/app_remote.cpp

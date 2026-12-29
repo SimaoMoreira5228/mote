@@ -24,6 +24,10 @@ __unsafe void printUsage() {
         "  --exit-after-ms N    Exit automatically after N milliseconds\n"
         "  --screenshot PATH    Save a BMP screenshot and exit\n"
         "  --screenshot-delay-ms N  Wait N milliseconds before the screenshot\n"
+        "  --stress-benchmark DIR  Run controlled local/remote stress benchmark\n"
+        "  --stress-remote-url URL  Synthetic remote stream URL for benchmark\n"
+        "  --stress-remote-bytes N  Synthetic remote stream byte length\n"
+        "  --stress-remote-duration-ms N  Synthetic remote stream duration\n"
         "  --version            Print the version and exit\n"
         "  --help               Show this help\n"
     );
@@ -109,6 +113,23 @@ __unsafe int main(int argc, char** argv) {
         }
         if (takeValue(argc, argv, index, "--screenshot-delay-ms", value)) {
             options.screenshotDelayMs = std::atoi(value.c_str());
+            continue;
+        }
+        if (takeValue(argc, argv, index, "--stress-benchmark", value)) {
+            options.stressBenchmark = true;
+            options.stressDirectory = value;
+            continue;
+        }
+        if (takeValue(argc, argv, index, "--stress-remote-url", value)) {
+            options.stressRemoteUrl = value;
+            continue;
+        }
+        if (takeValue(argc, argv, index, "--stress-remote-bytes", value)) {
+            options.stressRemoteBytes = std::atoll(value.c_str());
+            continue;
+        }
+        if (takeValue(argc, argv, index, "--stress-remote-duration-ms", value)) {
+            options.stressRemoteDurationMs = std::atoll(value.c_str());
             continue;
         }
         if (takeValue(argc, argv, index, "--audio", value)) {

@@ -53,6 +53,11 @@ struct AppOptions {
     std::string screenshotPath;
     int screenshotDelayMs = 0;
     bool enableMpris = true;
+    bool stressBenchmark = false;
+    std::string stressDirectory;
+    std::string stressRemoteUrl;
+    int64_t stressRemoteBytes = 0;
+    int64_t stressRemoteDurationMs = 2000;
 };
 
 enum class SettingsTextField {
@@ -291,6 +296,12 @@ struct App {
     void handleMprisCommand(MprisCommand command, int64_t argument);
 
     __unsafe void startScan();
+    void serviceStressBenchmark();
+    int stressWaitMs() const;
+    void startStressLocal(int index);
+    void startStressRemote(int64_t startPositionMs);
+    __unsafe void postStressWindowEvent(bool minimize);
+    void finishStressBenchmark();
     void addFolderAndScan(const std::string& path);
     void loadSettings();
     void applyTheme();
@@ -479,6 +490,21 @@ struct App {
     bool autoplayEnabled = false;
     std::string rendererPreference = "auto";
     bool suppressProgressDraw = false;
+
+    bool stressInitialized = false;
+    int64_t stressStartedAtMs = 0;
+    int stressStage = 0;
+    int64_t stressStageStartMs = 0;
+    int64_t stressNextActionMs = 0;
+    int64_t stressNextWindowMs = 0;
+    int stressActionIndex = 0;
+    int stressMinimizeCycles = 0;
+    int stressLocalSeeks = 0;
+    int stressLocalTransitions = 0;
+    int stressRemoteSeeks = 0;
+    int stressRemoteTransitions = 0;
+    uint32_t stressStartUnderruns = 0;
+    bool stressMinimized = false;
 
     bool scanning = false;
     bool pendingDownloadScan = false;
