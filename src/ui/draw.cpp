@@ -183,6 +183,35 @@ void drawQueueIcon(Renderer& renderer, Rect area, Color color) {
     );
 }
 
+void drawAddIcon(Renderer& renderer, Rect area, Color color) {
+    const float thickness = std::max(1.6f, area.w * 0.1f);
+    const float centerX = area.x + area.w * 0.5f;
+    const float centerY = area.y + area.h * 0.5f;
+    const float half = area.w * 0.32f;
+    renderer.fillRoundedRect(
+        Rect{centerX - half, centerY - thickness * 0.5f, half * 2.0f, thickness},
+        thickness * 0.5f,
+        color
+    );
+    renderer.fillRoundedRect(
+        Rect{centerX - thickness * 0.5f, centerY - half, thickness, half * 2.0f},
+        thickness * 0.5f,
+        color
+    );
+}
+
+void drawRemoveIcon(Renderer& renderer, Rect area, Color color) {
+    const float thickness = std::max(1.6f, area.w * 0.1f);
+    const float centerX = area.x + area.w * 0.5f;
+    const float centerY = area.y + area.h * 0.5f;
+    const float half = area.w * 0.32f;
+    renderer.fillRoundedRect(
+        Rect{centerX - half, centerY - thickness * 0.5f, half * 2.0f, thickness},
+        thickness * 0.5f,
+        color
+    );
+}
+
 void drawRadioIcon(Renderer& renderer, Rect area, Color color) {
     const float thickness = std::max(1.4f, area.w * 0.08f);
     const Point center{area.x + area.w * 0.5f, area.y + area.h * 0.68f};

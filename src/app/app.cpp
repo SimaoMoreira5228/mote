@@ -185,6 +185,7 @@ __unsafe Outcome<void> App::initialize() {
 #if defined(MOTE_HAVE_CURL)
     if (accountSignedIn) {
         refreshRemoteLibrary();
+        syncRemoteOperations();
     }
 #endif
 
@@ -533,6 +534,9 @@ void App::refreshCurrentView() {
     resetPageCaches();
 
 #if defined(MOTE_HAVE_CURL)
+    if (view == View::Settings && accountSignedIn) {
+        syncRemoteOperations();
+    }
     if (accountSignedIn && view == View::Search) {
         remoteListActive = true;
         activeQuery = queryForCurrentView();
@@ -800,6 +804,18 @@ void App::drawInterface() {
 
     const float sidebarWidth = compactLayout ? 0.0f : 216.0f;
 
+#if defined(MOTE_HAVE_CURL)
+    const bool modalOpen = remoteModal != RemoteModalKind::None;
+    const bool savedMousePressed = ui.input.mousePressed;
+    const bool savedEnterPressed = ui.input.enterPressed;
+    const bool savedTabPressed = ui.input.tabPressed;
+    if (modalOpen) {
+        ui.input.mousePressed = false;
+        ui.input.enterPressed = false;
+        ui.input.tabPressed = false;
+    }
+#endif
+
     const Rect sidebarRect{
         0.0f,
         0.0f,
@@ -818,6 +834,14 @@ void App::drawInterface() {
     drawSidebar(sidebarRect);
     drawContent(contentRect);
     drawFooter(footerRect);
+#if defined(MOTE_HAVE_CURL)
+    if (modalOpen) {
+        ui.input.mousePressed = savedMousePressed;
+        ui.input.enterPressed = savedEnterPressed;
+        ui.input.tabPressed = savedTabPressed;
+        drawRemoteModal();
+    }
+#endif
     drawStatusToast();
     ui.renderer().clearClip();
     ui.endFrame();

@@ -230,6 +230,20 @@ MOTE_TEST(account_operations_retry_without_duplicates_and_switch_isolation) {
     MOTE_REQUIRE(service.removeTrackFromPlaylist(RemoteAccountDeps{library, *store}, "PL1", "vid2")
                      .has_value());
     MOTE_REQUIRE(service.deletePlaylist(RemoteAccountDeps{library, *store}, "PL1").has_value());
+    auto operationList = service.operations(RemoteAccountDeps{library, *store}, 20);
+    MOTE_REQUIRE(operationList.size() == 4);
+    MOTE_CHECK_EQ(operationList[0].kind, std::string("playlist_delete"));
+    MOTE_CHECK_EQ(operationList[1].kind, std::string("playlist_remove"));
+    MOTE_CHECK_EQ(operationList[2].kind, std::string("playlist_add"));
+    MOTE_CHECK_EQ(operationList[3].kind, std::string("like"));
+    for (const auto& operation : operationList) {
+        MOTE_CHECK_EQ(operation.state, std::string("confirmed"));
+        MOTE_CHECK(operation.createdAtMs > 0);
+    }
+    MOTE_CHECK_EQ(operationList[3].payload, std::string("1"));
+    auto limitedOperations = service.operations(RemoteAccountDeps{library, *store}, 2);
+    MOTE_REQUIRE(limitedOperations.size() == 2);
+    MOTE_CHECK_EQ(limitedOperations[0].kind, std::string("playlist_delete"));
     MOTE_REQUIRE(service
                      .putCache(RemoteAccountDeps{library, *store}, "page", "x", "alice-data", 60000)
                      .has_value());
@@ -251,6 +265,7 @@ MOTE_TEST(account_operations_retry_without_duplicates_and_switch_isolation) {
     MOTE_CHECK(
         !service.operationState(RemoteAccountDeps{library, *store}, "like", "vid1").has_value()
     );
+    MOTE_CHECK(service.operations(RemoteAccountDeps{library, *store}, 20).empty());
     auto bobCache = service.getCache(RemoteAccountDeps{library, *store}, "page", "x", 0);
     MOTE_REQUIRE(bobCache.has_value());
     MOTE_CHECK(!bobCache->has_value());
@@ -276,6 +291,126 @@ MOTE_TEST(account_operations_retry_without_duplicates_and_switch_isolation) {
 
     MOTE_REQUIRE(service.signOut(RemoteAccountDeps{library, *store}).has_value());
     MOTE_CHECK(storePtr->values.empty());
+    server.stop();
+    std::filesystem::remove_all(dir);
+}
+
+MOTE_TEST(account_playlist_create_operations_and_retry) {
+    const auto dir = tempDirForAccount();
+    auto libResult = Library::open(dir + "/library.db");
+    MOTE_REQUIRE(libResult.has_value());
+    auto library = std::move(*libResult);
+
+    std::atomic<int> createRequests{0};
+    LocalHttpServer server;
+    MOTE_REQUIRE(server.start([&createRequests](const LocalHttpServer::Request& request) {
+        LocalHttpServer::Response response;
+        if (request.target.rfind("/youtubei/v1/account/account_menu", 0) == 0) {
+            response.body =
+                R"({"contents":{"accountSettings":{"accountId":"alice","accountName":"Alice"}}})";
+        } else if (request.target.rfind("/youtubei/v1/playlist/create", 0) == 0) {
+            const auto attempt = createRequests.fetch_add(1);
+            if (attempt == 0) {
+                response.status = 503;
+                response.body = "{}";
+            } else {
+                response.body = R"({"playlistId":"PLcreated"})";
+            }
+        } else {
+            response.status = 404;
+        }
+        return response;
+    }));
+
+    HttpClient http(true);
+    YouTubeMusicConfig config;
+    config.baseUrl = server.baseUrl();
+    auto store = std::make_unique<MemoryCredentialStore>();
+    RemoteAccountService service(library, http, config, *store);
+    MOTE_REQUIRE(
+        service.signIn(RemoteAccountDeps{library, *store}, "alice", "Alice", "token-a").has_value()
+    );
+
+    auto gated = service.createPlaylist(RemoteAccountDeps{library, *store}, "Road mix");
+    MOTE_REQUIRE(!gated.has_value());
+    MOTE_CHECK(gated.error().message.find("disabled") != std::string::npos);
+    MOTE_CHECK(service.operations(RemoteAccountDeps{library, *store}, 10).empty());
+    MOTE_CHECK_EQ(server.requests().size(), size_t(0));
+
+    MOTE_REQUIRE(library.setSetting("remote_edit_enabled", "1").has_value());
+    auto failed = service.createPlaylist(RemoteAccountDeps{library, *store}, "Road mix");
+    MOTE_REQUIRE(!failed.has_value());
+    auto failedOperations = service.operations(RemoteAccountDeps{library, *store}, 10);
+    MOTE_REQUIRE(failedOperations.size() == 1);
+    const auto failedId = failedOperations[0].id;
+    MOTE_CHECK_EQ(failedOperations[0].kind, std::string("playlist_create"));
+    MOTE_CHECK_EQ(failedOperations[0].targetId, std::string());
+    MOTE_CHECK_EQ(failedOperations[0].payload, std::string("Road mix"));
+    MOTE_CHECK_EQ(failedOperations[0].state, std::string("failed"));
+    MOTE_CHECK_EQ(failedOperations[0].attempts, 1);
+    MOTE_CHECK(failedOperations[0].lastError.find("503") != std::string::npos);
+    MOTE_CHECK(failedOperations[0].createdAtMs > 0);
+
+    MOTE_REQUIRE(service.retryOperation(RemoteAccountDeps{library, *store}, failedId).has_value());
+    auto confirmed =
+        service.operationState(RemoteAccountDeps{library, *store}, "playlist_create", "PLcreated");
+    MOTE_REQUIRE(confirmed.has_value());
+    MOTE_CHECK_EQ(confirmed->id, failedId);
+    MOTE_CHECK_EQ(confirmed->state, std::string("confirmed"));
+    MOTE_CHECK_EQ(confirmed->attempts, 2);
+    MOTE_CHECK_EQ(confirmed->payload, std::string("Road mix"));
+    MOTE_CHECK(confirmed->lastError.empty());
+
+    auto created = service.createPlaylist(RemoteAccountDeps{library, *store}, "Desk mix");
+    MOTE_REQUIRE(created.has_value());
+    MOTE_CHECK_EQ(*created, std::string("PLcreated"));
+    auto allOperations = service.operations(RemoteAccountDeps{library, *store}, 10);
+    MOTE_REQUIRE(allOperations.size() == 2);
+    MOTE_CHECK_EQ(allOperations[0].payload, std::string("Desk mix"));
+    MOTE_CHECK_EQ(allOperations[0].state, std::string("confirmed"));
+    MOTE_CHECK_EQ(allOperations[1].id, failedId);
+
+    MOTE_CHECK(!service.createPlaylist(RemoteAccountDeps{library, *store}, "   ").has_value());
+    MOTE_CHECK(
+        !service.createPlaylist(RemoteAccountDeps{library, *store}, "bad\ntitle").has_value()
+    );
+    MOTE_CHECK_EQ(service.operations(RemoteAccountDeps{library, *store}, 10).size(), size_t(2));
+    MOTE_CHECK_EQ(createRequests.load(), 3);
+
+    const auto requests = server.requests();
+    int createBodies = 0;
+    for (const auto& request : requests) {
+        if (request.target.rfind("/youtubei/v1/playlist/create", 0) == 0) {
+            ++createBodies;
+            MOTE_CHECK(request.body.find("\"privacyStatus\":\"PRIVATE\"") != std::string::npos);
+            if (createBodies == 2) {
+                MOTE_CHECK(request.body.find("\"title\":\"Road mix\"") != std::string::npos);
+            } else if (createBodies == 3) {
+                MOTE_CHECK(request.body.find("\"title\":\"Desk mix\"") != std::string::npos);
+            }
+        }
+    }
+    MOTE_CHECK_EQ(createBodies, 3);
+
+    {
+        Statement insert(
+            library.database(),
+            "INSERT INTO remote_pending_ops(account_id, kind, target_id, payload, state, attempts, "
+            "created_at) VALUES ('alice', 'playlist_add', 'PLpending', 'vid9', 'pending', 0, "
+            "12345);"
+        );
+        MOTE_REQUIRE(insert.valid());
+        MOTE_CHECK_EQ(insert.step(), SQLITE_DONE);
+    }
+    auto operationsWithPending = service.operations(RemoteAccountDeps{library, *store}, 20);
+    MOTE_REQUIRE(operationsWithPending.size() == 3);
+    MOTE_CHECK_EQ(operationsWithPending[0].state, std::string("pending"));
+    MOTE_CHECK_EQ(operationsWithPending[0].kind, std::string("playlist_add"));
+    MOTE_CHECK_EQ(operationsWithPending[0].targetId, std::string("PLpending"));
+    MOTE_CHECK_EQ(operationsWithPending[0].payload, std::string("vid9"));
+
+    MOTE_REQUIRE(service.signOut(RemoteAccountDeps{library, *store}).has_value());
+    MOTE_CHECK(service.operations(RemoteAccountDeps{library, *store}, 10).empty());
     server.stop();
     std::filesystem::remove_all(dir);
 }
@@ -319,6 +454,7 @@ MOTE_TEST(account_edit_gate_and_discard_pending_operations) {
     MOTE_CHECK(!service.removeTrackFromPlaylist(RemoteAccountDeps{library, *store}, "PL1", "vid1")
                     .has_value());
     MOTE_CHECK(!service.deletePlaylist(RemoteAccountDeps{library, *store}, "PL1").has_value());
+    MOTE_CHECK(!service.createPlaylist(RemoteAccountDeps{library, *store}, "Mix").has_value());
     MOTE_CHECK_EQ(server.requests().size(), size_t(0));
 
     MOTE_REQUIRE(library.setSetting("remote_edit_enabled", "1").has_value());

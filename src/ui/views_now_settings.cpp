@@ -553,7 +553,16 @@ void App::drawSettingsView(Rect area) {
 
     ui.renderer().setClip(area);
 
-    const float contentHeight = 1338.0f + static_cast<float>(scanFolders.size()) * 42.0f +
+    float operationsHeight = 0.0f;
+#if defined(MOTE_HAVE_CURL)
+    if (accountSignedIn) {
+        const size_t shownOperations = std::min<size_t>(remoteOperations.size(), 5);
+        operationsHeight = 34.0f +
+            (shownOperations > 0 ? static_cast<float>(shownOperations) * 44.0f : 22.0f) + 10.0f;
+    }
+#endif
+    const float contentHeight = 1338.0f + operationsHeight +
+        static_cast<float>(scanFolders.size()) * 42.0f +
         static_cast<float>(browserProfiles.size()) * 40.0f;
     const float maxScroll = std::max(0.0f, contentHeight - (area.bottom() - top));
     contentScroll = std::clamp(contentScroll, 0.0f, maxScroll);
@@ -806,6 +815,9 @@ void App::drawSettingsView(Rect area) {
             y += 46.0f;
         }
     }
+    if (accountSignedIn) {
+        drawRemoteOperationsSection(left, y, width);
+    }
 #else
     ui.drawText(
         left,
@@ -924,6 +936,7 @@ void App::drawSettingsView(Rect area) {
                 (void)remoteAccount->discardPendingEdits(
                     RemoteAccountDeps{*library, *remoteCredentials}
                 );
+                syncRemoteOperations();
             }
             if (row.value == &remoteHistoryEnabled && !remoteHistoryEnabled && library &&
                 remoteAccount && remoteCredentials) {

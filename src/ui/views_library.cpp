@@ -15,8 +15,11 @@ constexpr uint32_t kTrackRowGroup = 101;
 constexpr uint32_t kTrackLikeGroup = 102;
 constexpr uint32_t kPlayAllButton = 103;
 constexpr uint32_t kAddPlayingButton = 104;
+constexpr uint32_t kRemoteDeletePlaylistButton = 105;
 constexpr uint32_t kTrackDownloadGroup = 106;
 constexpr uint32_t kTrackRadioGroup = 107;
+constexpr uint32_t kTrackAddGroup = 108;
+constexpr uint32_t kTrackRemoveGroup = 109;
 constexpr uint32_t kAlbumCardGroup = 110;
 constexpr uint32_t kArtistRowGroup = 111;
 
@@ -125,17 +128,19 @@ void App::drawTrackView(
 
     const Rect playButton{right - 78.0f, top + 4.0f, 78.0f, 36.0f};
     bool remoteMore = false;
+    bool remoteDelete = false;
 #if defined(MOTE_HAVE_CURL)
     if (accountSignedIn) {
         if (view == View::Search && remoteSearchFilter == RemoteSearchFilter::Songs) {
             remoteMore = !remoteSearchContinuation.empty();
         } else if (view == View::PlaylistDetail && detailRemoteKind == RemoteDetailKind::Playlist) {
             remoteMore = !remoteDetailContinuation.empty();
+            remoteDelete = true;
         }
     }
 #endif
-    const float controlsLeft =
-        playButton.x - (playlistHeader ? 128.0f : 0.0f) - (remoteMore ? 144.0f : 0.0f);
+    const float controlsLeft = playButton.x - (playlistHeader ? 128.0f : 0.0f) -
+        (remoteMore ? 144.0f : 0.0f) - (remoteDelete ? 88.0f : 0.0f);
     const std::string countText = std::to_string(viewTotal) + (viewTotal == 1 ? " song" : " songs");
     const float countWidth = ui.measureWidth(countText, 14.0f);
     const float measureTitle = ui.measureWidth(title, 32.0f, true);
@@ -178,6 +183,31 @@ void App::drawTrackView(
     );
     ui.drawFocusRing(playAllId, playButton);
 
+#if defined(MOTE_HAVE_CURL)
+    if (remoteDelete) {
+        const Rect deleteButton{playButton.x - 10.0f - 78.0f, top + 4.0f, 78.0f, 36.0f};
+        const bool deleteHovered = deleteButton.contains(ui.input.mouseX, ui.input.mouseY);
+        ui.renderer().fillRoundedRect(
+            deleteButton,
+            6.0f,
+            deleteHovered ? mix(theme.panel, theme.err, 0.16f) : theme.panel
+        );
+        const uint64_t deleteId = widgetId(kRemoteDeletePlaylistButton);
+        if (ui.buttonBehavior(deleteId, deleteButton)) {
+            openDeletePlaylistModal(detailValue, detailTitle);
+        }
+        ui.drawTextMidY(
+            deleteButton.x + 14.0f,
+            deleteButton.y + deleteButton.h * 0.5f,
+            "Delete",
+            theme.err,
+            13.0f,
+            true
+        );
+        ui.drawFocusRing(deleteId, deleteButton);
+    }
+#endif
+
     if (playlistHeader) {
         const Rect addButton{playButton.x - 12.0f - 116.0f, top + 4.0f, 116.0f, 36.0f};
         const bool addHovered = addButton.contains(ui.input.mouseX, ui.input.mouseY);
@@ -207,10 +237,8 @@ void App::drawTrackView(
 
 #if defined(MOTE_HAVE_CURL)
     if (remoteMore) {
-        drawRemoteLoadMoreButton(
-            Rect{0.0f, top + 4.0f, playButton.x - 12.0f, 36.0f},
-            remoteLoading
-        );
+        const float slotRight = remoteDelete ? playButton.x - 98.0f : playButton.x - 12.0f;
+        drawRemoteLoadMoreButton(Rect{0.0f, top + 4.0f, slotRight, 36.0f}, remoteLoading);
     }
 #endif
 
@@ -229,15 +257,20 @@ void App::drawTrackTable(Rect body, const TrackQuery& query, int64_t total, bool
     const float likeWidth = 44.0f;
 #if defined(MOTE_HAVE_CURL)
     const bool remoteColumns = remoteListActive;
+    const bool remotePlaylistDetail =
+        view == View::PlaylistDetail && detailRemoteKind == RemoteDetailKind::Playlist;
 #else
     const bool remoteColumns = false;
+    const bool remotePlaylistDetail = false;
 #endif
     const float downloadWidth = remoteColumns ? 38.0f : 0.0f;
     const float radioWidth = remoteColumns ? 38.0f : 0.0f;
+    const float addWidth = remoteColumns ? 38.0f : 0.0f;
+    const float removeWidth = remotePlaylistDetail ? 38.0f : 0.0f;
     const bool albumVisible = showAlbumColumn && body.w >= 780.0f;
     const float albumWidth = albumVisible ? body.w * 0.23f : 0.0f;
-    const float titleWidth =
-        body.w - albumWidth - likeWidth - downloadWidth - radioWidth - timeWidth;
+    const float titleWidth = body.w - albumWidth - likeWidth - downloadWidth - radioWidth -
+        addWidth - removeWidth - timeWidth;
     const float titleTextLeft = body.x + 80.0f;
 
     ui.drawText(body.x + 24.0f, body.y + 5.0f, "Title", theme.mute, 13.0f);
@@ -245,7 +278,8 @@ void App::drawTrackTable(Rect body, const TrackQuery& query, int64_t total, bool
         ui.drawText(body.x + titleWidth + 12.0f, body.y + 5.0f, "Album", theme.mute, 13.0f);
     }
     ui.drawText(
-        body.x + titleWidth + albumWidth + downloadWidth + radioWidth + likeWidth + 8.0f,
+        body.x + titleWidth + albumWidth + downloadWidth + radioWidth + addWidth + removeWidth +
+            likeWidth + 8.0f,
         body.y + 5.0f,
         "Time",
         theme.mute,
@@ -392,6 +426,10 @@ void App::drawTrackTable(Rect body, const TrackQuery& query, int64_t total, bool
         bool overDownload = false;
         bool radioClicked = false;
         bool overRadio = false;
+        bool addClicked = false;
+        bool overAdd = false;
+        bool removeClicked = false;
+        bool overRemove = false;
 #if defined(MOTE_HAVE_CURL)
         if (remoteRow) {
             const auto& remoteTrack = remoteTrackRows[static_cast<size_t>(index)];
@@ -440,11 +478,50 @@ void App::drawTrackTable(Rect body, const TrackQuery& query, int64_t total, bool
                 radioColor
             );
             ui.drawFocusRing(radioId, radioRect);
+
+            const Rect addRect{radioRect.x - addWidth, rowY, addWidth, kRowHeight};
+            overAdd = addRect.contains(ui.input.mouseX, ui.input.mouseY);
+            if (overAdd) {
+                ui.renderer().fillRoundedRect(addRect, 6.0f, theme.panel);
+            }
+            const uint64_t addId = widgetId(kTrackAddGroup, row->id);
+            if (ui.buttonBehavior(addId, addRect)) {
+                addClicked = true;
+                openAddToPlaylistModal(remoteTrack.id, remoteTrack.title);
+            }
+            const Color addColor = overAdd ? theme.ink : theme.mute;
+            drawAddIcon(
+                ui.renderer(),
+                Rect{addRect.x + 11.0f, addRect.y + 18.0f, 16.0f, 16.0f},
+                addColor
+            );
+            ui.drawFocusRing(addId, addRect);
+
+            if (remotePlaylistDetail) {
+                const Rect removeRect{addRect.x - removeWidth, rowY, removeWidth, kRowHeight};
+                overRemove = removeRect.contains(ui.input.mouseX, ui.input.mouseY);
+                if (overRemove) {
+                    ui.renderer().fillRoundedRect(removeRect, 6.0f, theme.panel);
+                }
+                const uint64_t removeId = widgetId(kTrackRemoveGroup, row->id);
+                if (ui.buttonBehavior(removeId, removeRect)) {
+                    removeClicked = true;
+                    removeRemoteTrackFromPlaylist(detailValue, remoteTrack.id, remoteTrack.title);
+                }
+                const Color removeColor = overRemove ? theme.err : theme.mute;
+                drawRemoveIcon(
+                    ui.renderer(),
+                    Rect{removeRect.x + 11.0f, removeRect.y + 18.0f, 16.0f, 16.0f},
+                    removeColor
+                );
+                ui.drawFocusRing(removeId, removeRect);
+            }
         }
 #endif
 
         const uint64_t rowId = widgetId(kTrackRowGroup, index);
         if (!heartClicked && !downloadClicked && !overDownload && !radioClicked && !overRadio &&
+            !addClicked && !overAdd && !removeClicked && !overRemove &&
             !heartRect.contains(ui.input.mouseX, ui.input.mouseY) &&
             ui.buttonBehavior(rowId, rowRect)) {
             playQueryRow(query, index, total);
@@ -733,87 +810,6 @@ void App::drawArtistsView(Rect area) {
         ui.drawFocusRing(artistRowId, rowRect);
     }
     ui.renderer().clearClip();
-}
-
-void App::drawSearchView(Rect area) {
-    const bool compact = ui.renderer().width() < 900;
-    const float left = area.x + (compact ? 20.0f : 24.0f);
-    const float right = area.right() - (compact ? 20.0f : 40.0f);
-    const float top = area.y + (compact ? 16.0f : 24.0f);
-
-    const float iconSize = 24.0f;
-    const Rect iconRect{left, top + 14.0f, iconSize, iconSize};
-    drawSearchIcon(ui.renderer(), iconRect, theme.ink);
-
-    const Rect fieldRect{left + iconSize + 14.0f, top, right - left - iconSize - 14.0f, 56.0f};
-    searchFieldRect = fieldRect;
-    if (ui.input.mousePressed && searchFieldRect.contains(ui.input.mouseX, ui.input.mouseY)) {
-        searchFocused = true;
-        ui.focusId = 0;
-        ui.focusVisible = false;
-    }
-    const float textX = fieldRect.x;
-    const float textCenterY = fieldRect.y + fieldRect.h * 0.5f;
-    if (searchQuery.empty()) {
-#if defined(MOTE_HAVE_CURL)
-        const std::string_view placeholder =
-            accountSignedIn ? "Search YouTube Music" : "Song, album or artist";
-#else
-        const std::string_view placeholder = "Song, album or artist";
-#endif
-        ui.drawTextMidY(textX, textCenterY, placeholder, theme.mute, 30.0f, true);
-    } else {
-        const float maxWidth = fieldRect.w - 12.0f;
-        std::string display = searchQuery;
-        if (ui.measureWidth(display, 30.0f, true) > maxWidth) {
-            while (!display.empty() && ui.measureWidth(display, 30.0f, true) > maxWidth) {
-                display.pop_back();
-            }
-        }
-        ui.drawTextMidY(textX, textCenterY, display, theme.ink, 30.0f, true);
-    }
-    if (searchFocused) {
-        const float width = ui.measureWidth(searchQuery, 30.0f, true);
-        const float caretX = std::min(textX + width + 2.0f, fieldRect.right() - 4.0f);
-        const float lineHeight = ui.lineHeight(30.0f);
-        ui.renderer().fillRect(
-            Rect{caretX, textCenterY - lineHeight * 0.5f, 2.0f, lineHeight},
-            theme.ink
-        );
-    }
-    ui.renderer().fillRect(
-        Rect{left, top + 66.0f, right - left, searchFocused ? 2.0f : 1.0f},
-        searchFocused ? theme.ink : theme.line
-    );
-
-    float tableTop = top + 66.0f + 24.0f;
-#if defined(MOTE_HAVE_CURL)
-    if (accountSignedIn) {
-        drawRemoteSearchFilters(left, right, top + 76.0f);
-        tableTop = top + 76.0f + 30.0f + 16.0f;
-    }
-#endif
-    if (searchQuery.empty()) {
-#if defined(MOTE_HAVE_CURL)
-        const std::string_view hint = accountSignedIn
-            ? "Search songs, albums, artists and playlists on YouTube Music."
-            : "Search your library by song, album or artist.";
-#else
-        const std::string_view hint = "Search your library by song, album or artist.";
-#endif
-        ui.drawText(left, tableTop + 10.0f, hint, theme.mute, 14.0f);
-        return;
-    }
-
-    const Rect tableRect{left, tableTop, right - left, area.bottom() - tableTop - 16.0f};
-#if defined(MOTE_HAVE_CURL)
-    if (accountSignedIn) {
-        drawRemoteSearchResults(tableRect);
-        return;
-    }
-#endif
-    const TrackQuery query = activeQuery;
-    drawTrackTable(tableRect, query, viewTotal, true);
 }
 
 }

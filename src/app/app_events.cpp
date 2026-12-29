@@ -35,6 +35,19 @@ void App::handleTextInput(const std::string& inputText) {
     if (inputText.empty()) {
         return;
     }
+#if defined(MOTE_HAVE_CURL)
+    if (remoteModal == RemoteModalKind::CreatePlaylist) {
+        if (!remoteModalBusy) {
+            appendLimitedUtf8(remotePlaylistTitleInput, inputText, 200);
+            remoteModalError.clear();
+            dirty = true;
+        }
+        return;
+    }
+    if (remoteModal != RemoteModalKind::None) {
+        return;
+    }
+#endif
     if (settingsField == SettingsTextField::Folder) {
         appendLimitedUtf8(folderInput, inputText, 512);
         dirty = true;
@@ -64,8 +77,12 @@ void App::handleTextInput(const std::string& inputText) {
 }
 
 void App::updateTextInputState() {
-    const bool wantTextInput =
-        !minimized && (searchFocused || settingsField != SettingsTextField::None);
+    bool wantTextInput = !minimized && (searchFocused || settingsField != SettingsTextField::None);
+#if defined(MOTE_HAVE_CURL)
+    if (remoteModal == RemoteModalKind::CreatePlaylist) {
+        wantTextInput = !minimized;
+    }
+#endif
     if (wantTextInput == textInputActive) {
         return;
     }
@@ -78,6 +95,14 @@ void App::handleMouseWheel(float wheelY) {
         return;
     }
 #if defined(MOTE_HAVE_CURL)
+    if (remoteModal == RemoteModalKind::AddToPlaylist) {
+        remoteModalScroll = std::max(0.0f, remoteModalScroll - wheelY * 48.0f);
+        dirty = true;
+        return;
+    }
+    if (remoteModal != RemoteModalKind::None) {
+        return;
+    }
     if (lyricsOpen) {
         lyricsScroll = std::max(0.0f, lyricsScroll - wheelY * 48.0f);
         dirty = true;
@@ -98,6 +123,32 @@ __unsafe void App::handleKeyDown(const SDL_Event* eventPtr) {
     ui.input.shift = (modifiers & SDL_KMOD_SHIFT) != 0;
 
 #if defined(MOTE_HAVE_CURL)
+    if (remoteModal != RemoteModalKind::None) {
+        if (key == SDLK_ESCAPE) {
+            if (!remoteModalBusy) {
+                closeRemoteModal();
+            }
+            return;
+        }
+        if (remoteModal == RemoteModalKind::CreatePlaylist) {
+            if ((key == SDLK_RETURN || key == SDLK_KP_ENTER) && !remoteModalBusy) {
+                submitRemoteModal();
+                return;
+            }
+            if (key == SDLK_BACKSPACE && !remoteModalBusy) {
+                trimUtf8Tail(remotePlaylistTitleInput);
+                remoteModalError.clear();
+                dirty = true;
+                return;
+            }
+        }
+        if (remoteModal == RemoteModalKind::DeletePlaylist &&
+            (key == SDLK_RETURN || key == SDLK_KP_ENTER) && !remoteModalBusy) {
+            submitRemoteModal();
+            return;
+        }
+        return;
+    }
     if (lyricsOpen && key == SDLK_ESCAPE) {
         lyricsOpen = false;
         lyricsScroll = 0.0f;

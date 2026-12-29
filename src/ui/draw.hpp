@@ -9,6 +9,8 @@ namespace mote {
 
 void drawHeart(Renderer& renderer, Point center, float size, bool filled, Color color);
 void drawDownloadIcon(Renderer& renderer, Rect area, Color color);
+void drawAddIcon(Renderer& renderer, Rect area, Color color);
+void drawRemoveIcon(Renderer& renderer, Rect area, Color color);
 void drawCheckIcon(Renderer& renderer, Rect area, Color color);
 void drawShuffleIcon(Renderer& renderer, Rect area, Color color);
 void drawRepeatIcon(Renderer& renderer, Rect area, Color color);

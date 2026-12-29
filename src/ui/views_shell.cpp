@@ -243,13 +243,20 @@ void App::drawSidebar(Rect area) {
         ui.renderer().fillRoundedRect(newButton, 6.0f, theme.panel);
     }
     if (ui.buttonBehavior(widgetId(kSidebarNewPlaylist), newButton) && library) {
-        const std::string name = "Playlist " + std::to_string(playlists.size() + 1);
-        auto created = library->createPlaylist(name);
-        if (created.has_value()) {
-            refreshPlaylists();
-            openPlaylist(*created);
-        } else {
-            showStatus("Cannot create playlist: " + created.error().message);
+#if defined(MOTE_HAVE_CURL)
+        if (accountSignedIn) {
+            openCreatePlaylistModal();
+        } else
+#endif
+        {
+            const std::string name = "Playlist " + std::to_string(playlists.size() + 1);
+            auto created = library->createPlaylist(name);
+            if (created.has_value()) {
+                refreshPlaylists();
+                openPlaylist(*created);
+            } else {
+                showStatus("Cannot create playlist: " + created.error().message);
+            }
         }
     }
     ui.drawText(newButton.x + 10.0f, newButton.y + 5.0f, "New", theme.mute, 13.0f);

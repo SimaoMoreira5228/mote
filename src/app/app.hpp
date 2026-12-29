@@ -99,6 +99,13 @@ enum class RemoteDetailKind {
     Artist,
 };
 
+enum class RemoteModalKind {
+    None,
+    CreatePlaylist,
+    AddToPlaylist,
+    DeletePlaylist,
+};
+
 struct App {
   public:
     explicit App(AppOptions options);
@@ -155,6 +162,29 @@ struct App {
     void openRemotePlaylist(std::string playlistId, std::string playlistTitle);
     void openRemoteAlbum(std::string browseId, std::string title, std::string artist);
     void openRemoteArtist(std::string browseId, std::string name);
+    __unsafe void syncRemoteOperations();
+    void pushPendingRemoteOperation(std::string kind, std::string targetId, std::string payload);
+    void openCreatePlaylistModal();
+    void openAddToPlaylistModal(std::string trackId, std::string trackTitle);
+    void openDeletePlaylistModal(std::string playlistId, std::string playlistTitle);
+    void closeRemoteModal();
+    void submitRemoteModal();
+    __unsafe void createLocalPlaylistFromModal();
+    __unsafe void submitCreateRemotePlaylist();
+    __unsafe void submitDeleteRemotePlaylist();
+    __unsafe void addRemoteTrackToPlaylist(
+        const std::string& trackId,
+        const std::string& playlistId,
+        const std::string& playlistTitle
+    );
+    __unsafe void removeRemoteTrackFromPlaylist(
+        const std::string& playlistId,
+        const std::string& videoId,
+        const std::string& trackTitle
+    );
+    __unsafe void retryRemoteOperation(int64_t operationId);
+    __unsafe void drawRemoteModal();
+    __unsafe void drawRemoteOperationsSection(float left, float& y, float width);
     void playRemoteQueryRow(int64_t index);
     __unsafe void startRemoteRadio(const std::string& videoId);
     __unsafe void playRemoteQueueIndex(int64_t index, int64_t startPositionMs);
@@ -326,6 +356,16 @@ struct App {
     int64_t remotePlaybackGeneration = 0;
     std::string currentRemoteId;
     bool currentRemoteLiked = false;
+    RemoteModalKind remoteModal = RemoteModalKind::None;
+    std::string remotePlaylistTitleInput;
+    std::string remoteModalTrackId;
+    std::string remoteModalTrackTitle;
+    std::string remoteModalPlaylistId;
+    std::string remoteModalPlaylistTitle;
+    std::string remoteModalError;
+    bool remoteModalBusy = false;
+    float remoteModalScroll = 0.0f;
+    std::vector<RemoteOperationStatus> remoteOperations;
     RemoteDetailKind detailRemoteKind = RemoteDetailKind::None;
     std::string remoteDetailContinuation;
     RemoteSearchFilter remoteSearchFilter = RemoteSearchFilter::Songs;

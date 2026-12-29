@@ -97,6 +97,12 @@ bool App::currentListIsRemote() const {
     if (view == View::Liked) {
         return true;
     }
+    if (view == View::Albums) {
+        return albumSourceRemote;
+    }
+    if (view == View::Artists) {
+        return artistSourceRemote;
+    }
     if (view == View::PlaylistDetail || view == View::AlbumDetail || view == View::ArtistDetail) {
         return detailRemoteKind != RemoteDetailKind::None;
     }

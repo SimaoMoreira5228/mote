@@ -85,6 +85,7 @@ void App::handleBrowserProfileSignIn(
             5000
         );
         refreshRemoteLibrary();
+        syncRemoteOperations();
         if (view == View::Search || view == View::Liked) {
             refreshCurrentView();
         }
@@ -205,6 +206,7 @@ void App::handleOAuthPoll(const Outcome<OAuthPollResult>& result, const std::str
             5000
         );
         refreshRemoteLibrary();
+        syncRemoteOperations();
         if (view == View::Search || view == View::Liked) {
             refreshCurrentView();
         }
@@ -253,6 +255,7 @@ __unsafe void App::refreshRemoteAccount() {
                 accountDisplayName = name;
                 showStatus("Account refreshed", 3000);
                 refreshRemoteLibrary();
+                syncRemoteOperations();
                 if (currentListIsRemote()) {
                     refreshCurrentView();
                 }
@@ -313,6 +316,16 @@ void App::clearRemoteAccountState() {
     ++remoteAlbumGeneration;
     ++remoteArtistGeneration;
     remoteSearchScheduled = false;
+    remoteModal = RemoteModalKind::None;
+    remotePlaylistTitleInput.clear();
+    remoteModalTrackId.clear();
+    remoteModalTrackTitle.clear();
+    remoteModalPlaylistId.clear();
+    remoteModalPlaylistTitle.clear();
+    remoteModalError.clear();
+    remoteModalBusy = false;
+    remoteModalScroll = 0.0f;
+    remoteOperations.clear();
     remoteLoading = false;
     remoteError.clear();
     remoteListActive = false;
@@ -366,59 +379,66 @@ __unsafe void App::toggleRemoteLike(const std::string& videoId, bool liked) {
     }
     const auto id = videoId;
     showStatus(liked ? "Liking song..." : "Removing like...", 1500);
+    pushPendingRemoteOperation("like", id, liked ? "1" : "0");
     worker.post([this, id, liked]() {
         auto result =
             remoteAccount->setLiked(RemoteAccountDeps{*library, *remoteCredentials}, id, liked);
-        postToMain([this, id, liked, result = std::move(result)]() {
-            if (!accountSignedIn) {
-                return;
-            }
-            if (!result.has_value()) {
-                showStatus("Like update failed: " + result.error().message, 5000);
-                return;
-            }
-            auto found = std::find(remoteLikedIds.begin(), remoteLikedIds.end(), id);
-            if (liked) {
-                if (found == remoteLikedIds.end()) {
-                    remoteLikedIds.push_back(id);
+        auto operations =
+            remoteAccount->operations(RemoteAccountDeps{*library, *remoteCredentials}, 20);
+        postToMain(
+            [this, id, liked, result = std::move(result), operations = std::move(operations)]() {
+                if (!accountSignedIn) {
+                    return;
                 }
-            } else if (found != remoteLikedIds.end()) {
-                remoteLikedIds.erase(found);
-            }
-            if (view == View::Liked && !liked) {
-                remoteLikedTracks.erase(
-                    std::remove_if(
-                        remoteLikedTracks.begin(),
-                        remoteLikedTracks.end(),
-                        [&id](const RemoteTrack& track) { return track.id == id; }
-                    ),
-                    remoteLikedTracks.end()
-                );
-                applyRemoteTracks(remoteLikedTracks);
-            } else {
-                syncRemoteRowLikes();
+                remoteOperations = std::move(operations);
+                if (!result.has_value()) {
+                    showStatus("Like update failed: " + result.error().message, 5000);
+                    dirty = true;
+                    return;
+                }
+                auto found = std::find(remoteLikedIds.begin(), remoteLikedIds.end(), id);
                 if (liked) {
-                    const auto row = std::find_if(
-                        remoteTrackRows.begin(),
-                        remoteTrackRows.end(),
-                        [&id](const RemoteTrack& track) { return track.id == id; }
+                    if (found == remoteLikedIds.end()) {
+                        remoteLikedIds.push_back(id);
+                    }
+                } else if (found != remoteLikedIds.end()) {
+                    remoteLikedIds.erase(found);
+                }
+                if (view == View::Liked && !liked) {
+                    remoteLikedTracks.erase(
+                        std::remove_if(
+                            remoteLikedTracks.begin(),
+                            remoteLikedTracks.end(),
+                            [&id](const RemoteTrack& track) { return track.id == id; }
+                        ),
+                        remoteLikedTracks.end()
                     );
-                    const auto existing = std::find_if(
-                        remoteLikedTracks.begin(),
-                        remoteLikedTracks.end(),
-                        [&id](const RemoteTrack& track) { return track.id == id; }
-                    );
-                    if (row != remoteTrackRows.end() && existing == remoteLikedTracks.end()) {
-                        remoteLikedTracks.push_back(*row);
+                    applyRemoteTracks(remoteLikedTracks);
+                } else {
+                    syncRemoteRowLikes();
+                    if (liked) {
+                        const auto row = std::find_if(
+                            remoteTrackRows.begin(),
+                            remoteTrackRows.end(),
+                            [&id](const RemoteTrack& track) { return track.id == id; }
+                        );
+                        const auto existing = std::find_if(
+                            remoteLikedTracks.begin(),
+                            remoteLikedTracks.end(),
+                            [&id](const RemoteTrack& track) { return track.id == id; }
+                        );
+                        if (row != remoteTrackRows.end() && existing == remoteLikedTracks.end()) {
+                            remoteLikedTracks.push_back(*row);
+                        }
                     }
                 }
+                if (currentRemoteId == id) {
+                    currentRemoteLiked = liked;
+                }
+                showStatus(liked ? "Added to liked songs" : "Removed from liked songs", 2500);
+                dirty = true;
             }
-            if (currentRemoteId == id) {
-                currentRemoteLiked = liked;
-            }
-            showStatus(liked ? "Added to liked songs" : "Removed from liked songs", 2500);
-            dirty = true;
-        });
+        );
     });
 }
 

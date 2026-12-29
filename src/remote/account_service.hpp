@@ -25,8 +25,10 @@ struct RemoteOperationStatus {
     int64_t id = 0;
     std::string kind;
     std::string targetId;
+    std::string payload;
     std::string state;
     int attempts = 0;
+    int64_t createdAtMs = 0;
     std::string lastError;
 };
 
@@ -127,6 +129,7 @@ class RemoteAccountService {
     Outcome<int64_t> cacheBytes(RemoteAccountDeps deps) const;
 
     Outcome<void> setLiked(RemoteAccountDeps deps, const std::string& videoId, bool liked);
+    Outcome<std::string> createPlaylist(RemoteAccountDeps deps, const std::string& title);
     Outcome<void> addTrackToPlaylist(
         RemoteAccountDeps deps,
         const std::string& playlistId,
@@ -144,6 +147,7 @@ class RemoteAccountService {
         const std::string& kind,
         const std::string& targetId
     ) const;
+    std::vector<RemoteOperationStatus> operations(RemoteAccountDeps deps, int limit = 20) const;
 
     static bool historyEligible(int64_t listenedMs, int64_t durationMs);
     Outcome<int64_t> recordListening(
@@ -176,7 +180,7 @@ class RemoteAccountService {
         const std::string& targetId,
         const std::string& payload
     );
-    Outcome<void> executeOperation(
+    Outcome<std::string> executeOperation(
         RemoteAccountDeps deps,
         int64_t operationId,
         const std::string& kind,
