@@ -43,6 +43,34 @@ if ! wait_for_window; then
     exit 1
 fi
 sleep 0.5
+if command -v xclip >/dev/null 2>&1; then
+    pasted="$directory/pasted-downloads"
+    printf '%s' "$pasted" | xclip -selection clipboard -loops 4
+    xdotool mousemove --window "$window" 100 306
+    xdotool click 1
+    sleep 0.25
+    xdotool mousemove --window "$window" 500 584
+    xdotool click 1
+    sleep 0.2
+    xdotool key ctrl+v
+    sleep 0.2
+    xdotool key Return
+    sleep 0.2
+    stored=$("$python" - "$directory/library.db" <<'PY'
+import sqlite3
+import sys
+
+connection = sqlite3.connect(sys.argv[1])
+row = connection.execute("SELECT value FROM settings WHERE key = 'download_folder';").fetchone()
+connection.close()
+print(row[0] if row else "")
+PY
+)
+    if [ "$stored" != "$pasted" ]; then
+        echo "Settings paste test failed: expected '$pasted', got '$stored'" >&2
+        exit 1
+    fi
+fi
 kill "$app_pid"
 wait "$app_pid" 2>/dev/null || true
 app_pid=""

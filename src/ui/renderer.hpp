@@ -43,6 +43,7 @@ class Renderer {
 
     void restoreAndRaise() const;
     void setTextInput(bool enabled) const;
+    std::string clipboardText() const;
 
     void beginFrame(Color background);
     void present();

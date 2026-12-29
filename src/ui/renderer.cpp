@@ -222,6 +222,17 @@ sdlRenderLine(std::intptr_t renderer, Point a, Point b, Color color, float thick
     SDL_RenderGeometry(reinterpret_cast<SDL_Renderer*>(renderer), nullptr, vertices, 4, indices, 6);
 }
 
+__unsafe std::string sdlReadClipboard() {
+    char* raw = SDL_GetClipboardText();
+    if (raw == nullptr) {
+        return {};
+    }
+    const auto length = SDL_strnlen(raw, 16384);
+    std::string result(raw, length);
+    SDL_free(raw);
+    return result;
+}
+
 __unsafe void sdlSetWindowInput(std::intptr_t window, bool enabled) {
     if (window == 0) {
         return;
@@ -377,6 +388,13 @@ void Renderer::restoreAndRaise() const {
 
 void Renderer::setTextInput(bool enabled) const {
     sdlSetWindowInput(sdlWindow, enabled);
+}
+
+std::string Renderer::clipboardText() const {
+    if (!sdlInitialized) {
+        return {};
+    }
+    return sdlReadClipboard();
 }
 
 void Renderer::updateSize() {

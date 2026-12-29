@@ -17,6 +17,34 @@ void trimUtf8Tail(std::string& text) {
     }
 }
 
+void trimIncompleteUtf8Tail(std::string& text) {
+    if (text.empty()) {
+        return;
+    }
+    size_t start = text.size();
+    size_t continuation = 0;
+    while (start > 0 && continuation < 3 &&
+           (static_cast<uint8_t>(text[start - 1]) & 0xC0) == 0x80) {
+        --start;
+        ++continuation;
+    }
+    if (start == 0) {
+        return;
+    }
+    const auto lead = static_cast<uint8_t>(text[start - 1]);
+    size_t expected = 1;
+    if ((lead & 0xE0) == 0xC0) {
+        expected = 2;
+    } else if ((lead & 0xF0) == 0xE0) {
+        expected = 3;
+    } else if ((lead & 0xF8) == 0xF0) {
+        expected = 4;
+    }
+    if (expected > 1 && expected > continuation + 1) {
+        text.resize(start - 1);
+    }
+}
+
 void appendLimitedUtf8(std::string& target, const std::string& addition, size_t limit) {
     for (const auto character : addition) {
         if (target.size() >= limit) {
@@ -27,6 +55,27 @@ void appendLimitedUtf8(std::string& target, const std::string& addition, size_t 
     while (target.size() > limit) {
         trimUtf8Tail(target);
     }
+    trimIncompleteUtf8Tail(target);
+}
+
+void appendPastedText(std::string& target, const std::string& addition, size_t limit) {
+    for (const auto character : addition) {
+        if (target.size() >= limit) {
+            break;
+        }
+        const auto value = static_cast<uint8_t>(character);
+        if (value < 0x20 || value == 0x7F) {
+            if (character == '\n' || character == '\r' || character == '\t') {
+                target.push_back(' ');
+            }
+            continue;
+        }
+        target.push_back(character);
+    }
+    while (target.size() > limit) {
+        trimUtf8Tail(target);
+    }
+    trimIncompleteUtf8Tail(target);
 }
 
 }
@@ -121,6 +170,11 @@ __unsafe void App::handleKeyDown(const SDL_Event* eventPtr) {
     const auto key = event.key.key;
     const auto modifiers = event.key.mod;
     ui.input.shift = (modifiers & SDL_KMOD_SHIFT) != 0;
+    const bool pasteShortcut = (modifiers & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0 && key == SDLK_V;
+    const auto pasteInto = [this](std::string& target, size_t limit) {
+        appendPastedText(target, ui.renderer().clipboardText(), limit);
+        dirty = true;
+    };
 
 #if defined(MOTE_HAVE_CURL)
     if (remoteModal != RemoteModalKind::None) {
@@ -131,6 +185,11 @@ __unsafe void App::handleKeyDown(const SDL_Event* eventPtr) {
             return;
         }
         if (remoteModal == RemoteModalKind::CreatePlaylist) {
+            if (pasteShortcut && !remoteModalBusy) {
+                pasteInto(remotePlaylistTitleInput, 200);
+                remoteModalError.clear();
+                return;
+            }
             if ((key == SDLK_RETURN || key == SDLK_KP_ENTER) && !remoteModalBusy) {
                 submitRemoteModal();
                 return;
@@ -158,6 +217,21 @@ __unsafe void App::handleKeyDown(const SDL_Event* eventPtr) {
 #endif
 
     if (settingsField != SettingsTextField::None) {
+        if (pasteShortcut) {
+            if (settingsField == SettingsTextField::Folder) {
+                pasteInto(folderInput, 512);
+            } else if (settingsField == SettingsTextField::DownloadFolder) {
+                pasteInto(downloadFolderInput, 512);
+            }
+#if defined(MOTE_HAVE_CURL)
+            else if (settingsField == SettingsTextField::ClientId) {
+                pasteInto(oauthClientId, 256);
+            } else if (settingsField == SettingsTextField::ClientSecret) {
+                pasteInto(oauthClientSecret, 256);
+            }
+#endif
+            return;
+        }
         if (key == SDLK_ESCAPE) {
             const auto previous = settingsField;
             settingsField = SettingsTextField::None;
@@ -251,6 +325,11 @@ __unsafe void App::handleKeyDown(const SDL_Event* eventPtr) {
     }
 
     if (view == View::Search && searchFocused) {
+        if (pasteShortcut) {
+            pasteInto(searchQuery, 128);
+            rebuildSearchQuery();
+            return;
+        }
         if (key == SDLK_BACKSPACE) {
             trimUtf8Tail(searchQuery);
             rebuildSearchQuery();
