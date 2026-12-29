@@ -80,7 +80,8 @@ add_library(mote_lib STATIC
     ui/views/search.cpp
     ui/views/remote.cpp
     ui/views/remote_edit.cpp
-    ui/views/now_settings.cpp
+    ui/views/now_playing.cpp
+    ui/views/settings.cpp
 )
 target_include_directories(mote_lib PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
